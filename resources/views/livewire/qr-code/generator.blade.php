@@ -451,6 +451,22 @@
                         class="px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors">
                         Colors
                     </button>
+                    <button type="button" @click="designTab = 'pattern'"
+                        :class="designTab === 'pattern' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                        class="px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5">
+                        Pattern
+                        @if ($patternStyle !== 'square')
+                            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                        @endif
+                    </button>
+                    <button type="button" @click="designTab = 'corners'"
+                        :class="designTab === 'corners' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                        class="px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5">
+                        Corners
+                        @if ($cornerSquareStyle !== 'square' || $cornerDotStyle !== 'square' || $useCustomCornerColors)
+                            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                        @endif
+                    </button>
                     <button type="button" @click="designTab = 'logo'"
                         :class="designTab === 'logo' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'"
                         class="px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5">
@@ -527,7 +543,135 @@
                         </div>
                     </div>
 
-                    <!-- Tab 2: Center Logo -->
+                    <!-- Tab 2: Pattern Style -->
+                    <div x-show="designTab === 'pattern'" x-cloak class="space-y-4">
+                        <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                            QR Data Dots Pattern
+                        </p>
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                            @foreach ($patternStyles as $pKey => $pLabel)
+                                <button
+                                    type="button"
+                                    wire:click="$set('patternStyle', '{{ $pKey }}')"
+                                    class="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border transition-all {{ $patternStyle === $pKey ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 ring-2 ring-indigo-500/20' : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:border-slate-300 hover:bg-slate-50' }}"
+                                >
+                                    <svg class="w-8 h-8" viewBox="0 0 32 32" fill="currentColor">
+                                        @if ($pKey === 'square')
+                                            <rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="23" y="13" width="6" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="23" width="8" height="6"/><rect x="23" y="23" width="6" height="6"/>
+                                        @elseif ($pKey === 'rounded')
+                                            <rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="23" y="13" width="6" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="23" width="8" height="6" rx="2"/><rect x="23" y="23" width="6" height="6" rx="2"/>
+                                        @elseif ($pKey === 'dots')
+                                            <circle cx="7" cy="7" r="4"/><circle cx="17" cy="7" r="4"/><circle cx="26" cy="17" r="3.5"/><circle cx="7" cy="17" r="4"/><circle cx="17" cy="26" r="3.5"/><circle cx="26" cy="26" r="3.5"/>
+                                        @elseif ($pKey === 'diamond')
+                                            <polygon points="7,3 11,7 7,11 3,7"/><polygon points="17,3 21,7 17,11 13,7"/><polygon points="26,13 30,17 26,21 22,17"/><polygon points="7,13 11,17 7,21 3,17"/><polygon points="17,22 21,26 17,30 13,26"/><polygon points="26,22 30,26 26,30 22,26"/>
+                                        @else
+                                            <path d="M7 3 H11 V7 Q11 11 7 11 H3 V7 Q3 3 7 3 Z"/><path d="M17 3 H21 V7 Q21 11 17 11 H13 V7 Q13 3 17 3 Z"/><path d="M7 13 H11 V17 Q11 21 7 21 H3 V17 Q3 13 7 13 Z"/><path d="M17 21 H21 V25 Q21 29 17 29 H13 V25 Q13 21 17 21 Z"/><path d="M26 13 H30 V17 Q30 21 26 21 H22 V17 Q22 13 26 13 Z"/>
+                                        @endif
+                                    </svg>
+                                    <span class="text-xs font-semibold">{{ $pLabel }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Corners Style -->
+                    <div x-show="designTab === 'corners'" x-cloak class="space-y-5">
+                        <!-- Outer Corner Square Style -->
+                        <div>
+                            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2.5">
+                                Corner Frame (Outer Eye)
+                            </p>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                @foreach ($cornerSquareStyles as $csKey => $csLabel)
+                                    <button
+                                        type="button"
+                                        wire:click="$set('cornerSquareStyle', '{{ $csKey }}')"
+                                        class="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border transition-all {{ $cornerSquareStyle === $csKey ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 ring-2 ring-indigo-500/20' : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:border-slate-300 hover:bg-slate-50' }}"
+                                    >
+                                        <svg class="w-8 h-8" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.5">
+                                            @if ($csKey === 'square')
+                                                <rect x="4" y="4" width="24" height="24"/>
+                                            @elseif ($csKey === 'rounded')
+                                                <rect x="4" y="4" width="24" height="24" rx="6"/>
+                                            @elseif ($csKey === 'circle')
+                                                <circle cx="16" cy="16" r="12"/>
+                                            @else
+                                                <path d="M12 4 H20 Q28 4 28 12 V28 H12 Q4 28 4 20 V12 Q4 4 12 4 Z"/>
+                                            @endif
+                                        </svg>
+                                        <span class="text-xs font-semibold">{{ $csLabel }}</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <!-- Inner Corner Dot Style -->
+                        <div>
+                            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2.5">
+                                Corner Center (Inner Dot)
+                            </p>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                @foreach ($cornerDotStyles as $cdKey => $cdLabel)
+                                    <button
+                                        type="button"
+                                        wire:click="$set('cornerDotStyle', '{{ $cdKey }}')"
+                                        class="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border transition-all {{ $cornerDotStyle === $cdKey ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 ring-2 ring-indigo-500/20' : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:border-slate-300 hover:bg-slate-50' }}"
+                                    >
+                                        <svg class="w-8 h-8" viewBox="0 0 32 32" fill="currentColor">
+                                            @if ($cdKey === 'square')
+                                                <rect x="8" y="8" width="16" height="16"/>
+                                            @elseif ($cdKey === 'rounded')
+                                                <rect x="8" y="8" width="16" height="16" rx="5"/>
+                                            @elseif ($cdKey === 'dot')
+                                                <circle cx="16" cy="16" r="8"/>
+                                            @else
+                                                <polygon points="16,6 26,16 16,26 6,16"/>
+                                            @endif
+                                        </svg>
+                                        <span class="text-xs font-semibold">{{ $cdLabel }}</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <!-- Optional Custom Corner Colors -->
+                        <div class="pt-1 border-t border-slate-100 space-y-3">
+                            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none pt-2">
+                                <input type="checkbox" wire:model.live="useCustomCornerColors"
+                                    class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/30" />
+                                <span class="text-sm font-medium text-slate-700">Use custom colors for corners</span>
+                            </label>
+
+                            @if ($useCustomCornerColors)
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                                            Outer Corner Color
+                                        </label>
+                                        <div class="flex items-center gap-2">
+                                            <input type="color" wire:model.live="cornerSquareColor"
+                                                class="h-10 w-11 rounded-lg border border-slate-200 cursor-pointer bg-white p-0.5" />
+                                            <input type="text" wire:model.live.debounce.300ms="cornerSquareColor"
+                                                class="block w-full px-3 py-2 text-xs font-mono uppercase text-slate-800 bg-slate-50 border border-slate-200 rounded-xl" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                                            Inner Dot Color
+                                        </label>
+                                        <div class="flex items-center gap-2">
+                                            <input type="color" wire:model.live="cornerDotColor"
+                                                class="h-10 w-11 rounded-lg border border-slate-200 cursor-pointer bg-white p-0.5" />
+                                            <input type="text" wire:model.live.debounce.300ms="cornerDotColor"
+                                                class="block w-full px-3 py-2 text-xs font-mono uppercase text-slate-800 bg-slate-50 border border-slate-200 rounded-xl" />
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    <!-- Tab 4: Center Logo -->
                     <div x-show="designTab === 'logo'" x-cloak class="space-y-5">
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">
@@ -757,19 +901,72 @@
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    wire:click="downloadPng"
-                    wire:loading.attr="disabled"
-                    wire:target="downloadPng"
-                    class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 transition-all disabled:opacity-70"
-                >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                    </svg>
-                    <span wire:loading.remove wire:target="downloadPng">Download PNG ({{ $size }}&times;{{ $size }})</span>
-                    <span wire:loading wire:target="downloadPng">Preparing PNG...</span>
-                </button>
+                <div class="w-full space-y-3" x-data="{
+                    copied: false,
+                    copyFailed: false,
+                    async copyQrImage() {
+                        try {
+                            const res = await fetch('{{ $qrDataUri }}');
+                            const blob = await res.blob();
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                            this.copied = true;
+                            this.copyFailed = false;
+                            setTimeout(() => this.copied = false, 2200);
+                        } catch (e) {
+                            this.copyFailed = true;
+                            setTimeout(() => this.copyFailed = false, 2500);
+                        }
+                    }
+                }">
+                    <!-- Primary PNG Download -->
+                    <button
+                        type="button"
+                        wire:click="download('png')"
+                        wire:loading.attr="disabled"
+                        wire:target="download('png')"
+                        class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 transition-all disabled:opacity-70"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        <span wire:loading.remove wire:target="download('png')">Download PNG ({{ $size }}&times;{{ $size }})</span>
+                        <span wire:loading wire:target="download('png')">Preparing PNG...</span>
+                    </button>
+
+                    <!-- Additional Export Formats -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        @foreach ($exportFormats as $fmtKey => $fmtMeta)
+                            <button
+                                type="button"
+                                wire:click="download('{{ $fmtKey }}')"
+                                wire:loading.attr="disabled"
+                                wire:target="download('{{ $fmtKey }}')"
+                                class="flex flex-col items-center justify-center px-2.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 text-slate-700 transition-all disabled:opacity-60"
+                            >
+                                <span class="text-xs font-bold tracking-wide" wire:loading.remove wire:target="download('{{ $fmtKey }}')">{{ $fmtMeta['label'] }}</span>
+                                <span class="text-[10px] text-slate-400" wire:loading.remove wire:target="download('{{ $fmtKey }}')">{{ $fmtMeta['hint'] }}</span>
+                                <span class="text-[11px] font-medium text-indigo-600" wire:loading wire:target="download('{{ $fmtKey }}')">...</span>
+                            </button>
+                        @endforeach
+                    </div>
+
+                    <!-- Copy QR Image to Clipboard -->
+                    <button
+                        type="button"
+                        @click="copyQrImage()"
+                        class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-all"
+                    >
+                        <svg x-show="!copied" class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        <svg x-show="copied" x-cloak class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                        </svg>
+                        <span x-show="!copied && !copyFailed">Copy QR Image to Clipboard</span>
+                        <span x-show="copied" x-cloak class="text-emerald-600">Copied to Clipboard!</span>
+                        <span x-show="copyFailed" x-cloak class="text-red-600">Clipboard copy not supported in this browser</span>
+                    </button>
+                </div>
             @else
                 <div class="w-56 h-56 sm:w-64 sm:h-64 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center p-6 text-slate-400">
                     <svg class="w-14 h-14 mb-3 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">

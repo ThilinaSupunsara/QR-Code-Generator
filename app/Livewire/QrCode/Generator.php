@@ -2,6 +2,7 @@
 
 namespace App\Livewire\QrCode;
 
+use App\Services\StyledQrRenderer;
 use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
@@ -11,7 +12,10 @@ use Endroid\QrCode\Label\LabelAlignment;
 use Endroid\QrCode\Logo\Logo;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\RoundBlockSizeMode;
+use Endroid\QrCode\Writer\EpsWriter;
 use Endroid\QrCode\Writer\PngWriter;
+use Endroid\QrCode\Writer\SvgWriter;
+use Endroid\QrCode\Writer\WebPWriter;
 use Illuminate\Support\Facades\File;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -66,6 +70,13 @@ class Generator extends Component
     public string $foregroundColor = '#0F172A';
     public string $backgroundColor = '#FFFFFF';
     public bool $transparentBackground = false;
+
+    public string $patternStyle = 'square';
+    public string $cornerSquareStyle = 'square';
+    public string $cornerDotStyle = 'square';
+    public bool $useCustomCornerColors = false;
+    public string $cornerSquareColor = '#4338CA';
+    public string $cornerDotColor = '#0EA5E9';
 
     public $logoFile = null;
     public int $logoSizePercent = 24;
@@ -125,6 +136,47 @@ class Generator extends Component
         ];
     }
 
+    protected function exportFormats(): array
+    {
+        return [
+            'svg' => ['label' => 'SVG', 'hint' => 'Vector'],
+            'webp' => ['label' => 'WebP', 'hint' => 'Web'],
+            'pdf' => ['label' => 'PDF', 'hint' => 'Print A4'],
+            'eps' => ['label' => 'EPS', 'hint' => 'Print Vector'],
+        ];
+    }
+
+    protected function patternStyles(): array
+    {
+        return [
+            'square' => 'Square',
+            'rounded' => 'Rounded',
+            'dots' => 'Dots',
+            'diamond' => 'Diamond',
+            'classy' => 'Classy',
+        ];
+    }
+
+    protected function cornerSquareStyles(): array
+    {
+        return [
+            'square' => 'Square',
+            'rounded' => 'Rounded',
+            'circle' => 'Circle',
+            'leaf' => 'Leaf',
+        ];
+    }
+
+    protected function cornerDotStyles(): array
+    {
+        return [
+            'square' => 'Square',
+            'rounded' => 'Rounded',
+            'dot' => 'Dot',
+            'diamond' => 'Diamond',
+        ];
+    }
+
     public function applyColorPreset(string $fg, string $bg = '#FFFFFF'): void
     {
         $this->foregroundColor = $fg;
@@ -144,6 +196,12 @@ class Generator extends Component
         $this->foregroundColor = '#0F172A';
         $this->backgroundColor = '#FFFFFF';
         $this->transparentBackground = false;
+        $this->patternStyle = 'square';
+        $this->cornerSquareStyle = 'square';
+        $this->cornerDotStyle = 'square';
+        $this->useCustomCornerColors = false;
+        $this->cornerSquareColor = '#4338CA';
+        $this->cornerDotColor = '#0EA5E9';
         $this->logoFile = null;
         $this->logoSizePercent = 24;
         $this->logoWhitePadding = true;
@@ -165,6 +223,12 @@ class Generator extends Component
             'foregroundColor',
             'backgroundColor',
             'transparentBackground',
+            'patternStyle',
+            'cornerSquareStyle',
+            'cornerDotStyle',
+            'useCustomCornerColors',
+            'cornerSquareColor',
+            'cornerDotColor',
             'logoFile',
             'logoSizePercent',
             'logoWhitePadding',
@@ -239,6 +303,9 @@ class Generator extends Component
         };
 
         $designRules = [
+            'patternStyle' => ['in:square,rounded,dots,diamond,classy'],
+            'cornerSquareStyle' => ['in:square,rounded,circle,leaf'],
+            'cornerDotStyle' => ['in:square,rounded,dot,diamond'],
             'logoFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'logoSizePercent' => ['integer', 'min:15', 'max:35'],
             'labelText' => ['nullable', 'string', 'max:60'],
@@ -314,13 +381,14 @@ class Generator extends Component
         }
     }
 
-    protected function renderQrOutput(string $payload, int $renderSize, bool $asDataUri = false): string
+    protected function renderQrOutput(string $payload, int $renderSize, bool $asDataUri = false, string $format = 'png'): string
     {
         $scale = $renderSize / 600;
         $scaledMargin = (int) round($this->margin * $scale);
 
         $fgColor = $this->hexToColor($this->foregroundColor, 0);
-        $bgColor = $this->transparentBackground
+        $useTransparent = $this->transparentBackground && ! in_array($format, ['eps', 'pdf'], true);
+        $bgColor = $useTransparent
             ? new Color(255, 255, 255, 127)
             : $this->hexToColor($this->backgroundColor, 0);
 
@@ -334,6 +402,58 @@ class Generator extends Component
             foregroundColor: $fgColor,
             backgroundColor: $bgColor,
         );
+
+        $useCustomStyle = $this->patternStyle !== 'square'
+            || $this->cornerSquareStyle !== 'square'
+            || $this->cornerDotStyle !== 'square'
+            || $this->useCustomCornerColors;
+
+        if ($useCustomStyle && $format !== 'eps') {
+            $logoRealPath = null;
+            if ($this->logoFile && method_exists($this->logoFile, 'getRealPath')) {
+                $candidate = $this->logoFile->getRealPath();
+                if ($candidate && File::exists($candidate)) {
+                    $logoRealPath = $candidate;
+                }
+            }
+
+            $styledRenderer = new StyledQrRenderer();
+            $targetFormat = $format === 'pdf' ? 'png' : $format;
+
+            $binary = $styledRenderer->render($qrCode, $targetFormat, [
+                'patternStyle' => $this->patternStyle,
+                'cornerSquareStyle' => $this->cornerSquareStyle,
+                'cornerDotStyle' => $this->cornerDotStyle,
+                'fgColor' => $fgColor,
+                'bgColor' => $bgColor,
+                'transparentBg' => $useTransparent,
+                'cornerSquareColor' => $this->useCustomCornerColors
+                    ? $this->hexToColor($this->cornerSquareColor, 0)
+                    : $fgColor,
+                'cornerDotColor' => $this->useCustomCornerColors
+                    ? $this->hexToColor($this->cornerDotColor, 0)
+                    : $fgColor,
+                'logoPath' => $logoRealPath,
+                'logoSizePercent' => $this->logoSizePercent,
+                'logoWhitePadding' => $this->logoWhitePadding,
+                'labelText' => trim($this->labelText),
+                'labelFontSize' => max(10, (int) round($this->labelFontSize * $scale)),
+                'labelColor' => $this->hexToColor($this->labelColor, 0),
+                'labelAlignment' => $this->labelAlignment,
+            ]);
+
+            if ($format === 'pdf') {
+                return $this->wrapPngInPdf($binary);
+            }
+
+            if ($asDataUri) {
+                $mime = $targetFormat === 'svg' ? 'image/svg+xml' : ($targetFormat === 'webp' ? 'image/webp' : 'image/png');
+
+                return 'data:' . $mime . ';base64,' . base64_encode($binary);
+            }
+
+            return $binary;
+        }
 
         $tempLogoPath = null;
         $logo = null;
@@ -373,8 +493,18 @@ class Generator extends Component
         }
 
         try {
-            $writer = new PngWriter();
+            $writer = match ($format) {
+                'svg' => new SvgWriter(),
+                'webp' => new WebPWriter(),
+                'eps' => new EpsWriter(),
+                default => new PngWriter(),
+            };
+
             $result = $writer->write($qrCode, $logo, $label);
+
+            if ($format === 'pdf') {
+                return $this->wrapPngInPdf($result->getString());
+            }
 
             return $asDataUri ? $result->getDataUri() : $result->getString();
         } finally {
@@ -382,6 +512,89 @@ class Generator extends Component
                 File::delete($tempLogoPath);
             }
         }
+    }
+
+    /**
+     * Build a clean, standards-compliant print-ready A4 PDF embedding the rendered QR image.
+     */
+    protected function wrapPngInPdf(string $pngBinary): string
+    {
+        $gdImg = @imagecreatefromstring($pngBinary);
+        if (! $gdImg) {
+            throw new \RuntimeException('Unable to prepare image for PDF export.');
+        }
+
+        $w = imagesx($gdImg);
+        $h = imagesy($gdImg);
+
+        // Flatten onto pure white canvas and encode as high-quality baseline JPEG for PDF DCTDecode
+        $flat = imagecreatetruecolor($w, $h);
+        $white = imagecolorallocate($flat, 255, 255, 255);
+        imagefilledrectangle($flat, 0, 0, $w, $h, $white);
+        imagecopy($flat, $gdImg, 0, 0, 0, 0, $w, $h);
+
+        ob_start();
+        imagejpeg($flat, null, 95);
+        $jpegBinary = (string) ob_get_clean();
+
+        imagedestroy($gdImg);
+        imagedestroy($flat);
+
+        // A4 page size in points: 595.28 x 841.89
+        $pageW = 595.28;
+        $pageH = 841.89;
+        $drawW = 360.0;
+        $drawH = $drawW * ($h / max(1, $w));
+        $x = ($pageW - $drawW) / 2;
+        $y = ($pageH - $drawH) / 2;
+
+        $contentStream = sprintf(
+            "q\n%.2F 0 0 %.2F %.2F %.2F cm\n/Im1 Do\nQ\n",
+            $drawW,
+            $drawH,
+            $x,
+            $y
+        );
+
+        $objects = [];
+        $objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+        $objects[2] = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+        $objects[3] = sprintf(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2F %.2F] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>",
+            $pageW,
+            $pageH
+        );
+        $objects[4] = sprintf(
+            "<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n%s\nendstream",
+            $w,
+            $h,
+            strlen($jpegBinary),
+            $jpegBinary
+        );
+        $objects[5] = sprintf(
+            "<< /Length %d >>\nstream\n%s\nendstream",
+            strlen($contentStream),
+            $contentStream
+        );
+
+        $pdf = "%PDF-1.4\n";
+        $offsets = [0];
+
+        foreach ($objects as $num => $body) {
+            $offsets[$num] = strlen($pdf);
+            $pdf .= "{$num} 0 obj\n{$body}\nendobj\n";
+        }
+
+        $xrefOffset = strlen($pdf);
+        $count = count($objects) + 1;
+        $pdf .= "xref\n0 {$count}\n0000000000 65535 f \n";
+        for ($i = 1; $i < $count; $i++) {
+            $pdf .= sprintf("%010d 00000 n \n", $offsets[$i]);
+        }
+
+        $pdf .= "trailer\n<< /Size {$count} /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF";
+
+        return $pdf;
     }
 
     protected function createPaddedLogo(string $sourcePath): ?string
@@ -583,24 +796,44 @@ class Generator extends Component
         return str_replace(['\\', ';', ',', ':'], ['\\\\', '\;', '\,', '\:'], $value);
     }
 
-    public function downloadPng()
+    public function download(string $format = 'png')
     {
         if (! $this->generatedPayload) {
             return null;
         }
 
-        $qrCodeImage = $this->renderQrOutput($this->generatedPayload, $this->size, false);
+        $allowedFormats = [
+            'png' => ['ext' => 'png', 'mime' => 'image/png'],
+            'svg' => ['ext' => 'svg', 'mime' => 'image/svg+xml'],
+            'webp' => ['ext' => 'webp', 'mime' => 'image/webp'],
+            'pdf' => ['ext' => 'pdf', 'mime' => 'application/pdf'],
+            'eps' => ['ext' => 'eps', 'mime' => 'application/postscript'],
+        ];
+
+        $format = strtolower($format);
+        if (! isset($allowedFormats[$format])) {
+            $format = 'png';
+        }
+
+        $binary = $this->renderQrOutput($this->generatedPayload, $this->size, false, $format);
 
         $typeSlug = $this->generatedType ?: 'qr';
-        $fileName = "QR_{$typeSlug}_{$this->size}px_" . date('Y-m-d_H-i-s') . '.png';
+        $ext = $allowedFormats[$format]['ext'];
+        $mime = $allowedFormats[$format]['mime'];
+        $fileName = "QR_{$typeSlug}_{$this->size}px_" . date('Y-m-d_H-i-s') . ".{$ext}";
 
         return response()->streamDownload(
-            function () use ($qrCodeImage) {
-                echo $qrCodeImage;
+            function () use ($binary) {
+                echo $binary;
             },
             $fileName,
-            ['Content-Type' => 'image/png']
+            ['Content-Type' => $mime]
         );
+    }
+
+    public function downloadPng()
+    {
+        return $this->download('png');
     }
 
     public function clear(): void
@@ -641,6 +874,10 @@ class Generator extends Component
         return view('livewire.qr-code.generator', [
             'types' => $this->contentTypes(),
             'presets' => $this->colorPresets(),
+            'exportFormats' => $this->exportFormats(),
+            'patternStyles' => $this->patternStyles(),
+            'cornerSquareStyles' => $this->cornerSquareStyles(),
+            'cornerDotStyles' => $this->cornerDotStyles(),
         ])->layout('layouts.app');
     }
 }
