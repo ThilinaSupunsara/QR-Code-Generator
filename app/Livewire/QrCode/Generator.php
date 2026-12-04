@@ -198,6 +198,16 @@ class Generator extends Component
             'badge' => 'Pill Badge',
             'polaroid' => 'Card',
             'bracket' => 'Scanner',
+            'tooltip_top' => 'Tooltip Top',
+            'tooltip_bottom' => 'Tooltip Bot',
+            'ribbon' => 'Ribbon',
+            'ticket' => 'Ticket',
+            'phone' => 'Phone',
+            'luxury' => 'Luxury',
+            'dashed' => 'Sticker',
+            'bag' => 'Shop Bag',
+            'menu_card' => 'Menu Card',
+            'side_bar' => 'Side Banner',
         ];
     }
 
@@ -371,7 +381,7 @@ class Generator extends Component
             'patternStyle' => ['in:square,rounded,dots,diamond,classy'],
             'cornerSquareStyle' => ['in:square,rounded,circle,leaf'],
             'cornerDotStyle' => ['in:square,rounded,dot,diamond'],
-            'frameStyle' => ['in:none,bottom_banner,top_banner,badge,polaroid,bracket'],
+            'frameStyle' => ['in:' . implode(',', array_keys($this->frameStyles()))],
             'frameText' => ['nullable', 'string', 'max:30'],
             'bgImageFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
             'bgQrScale' => ['integer', 'min:20', 'max:85'],

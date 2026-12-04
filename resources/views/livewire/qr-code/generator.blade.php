@@ -693,12 +693,12 @@
                             <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2.5">
                                 Choose a Frame Template
                             </p>
-                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                                 @foreach ($frameStyles as $fKey => $fLabel)
                                     <button
                                         type="button"
                                         wire:click="$set('frameStyle', '{{ $fKey }}')"
-                                        class="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border transition-all {{ $frameStyle === $fKey ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 ring-2 ring-indigo-500/20' : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:border-slate-300 hover:bg-slate-50' }}"
+                                        class="flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border transition-all {{ $frameStyle === $fKey ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 ring-2 ring-indigo-500/20' : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:border-slate-300 hover:bg-slate-50' }}"
                                     >
                                         <svg class="w-10 h-12" viewBox="0 0 40 48" fill="none">
                                             @if ($fKey === 'none')
@@ -723,13 +723,63 @@
                                                 <rect x="4" y="4" width="32" height="40" rx="5" stroke="currentColor" stroke-width="1.6" fill="#FFFFFF"/>
                                                 <rect x="9" y="9" width="22" height="22" rx="1.5" fill="currentColor" opacity="0.25"/>
                                                 <rect x="12" y="36" width="16" height="3" rx="1.5" fill="currentColor"/>
-                                            @else
+                                            @elseif ($fKey === 'bracket')
                                                 <path d="M12 6 H6 V12 M28 6 H34 V12 M6 28 V34 H12 M34 28 V34 H28" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
                                                 <rect x="11" y="11" width="18" height="18" rx="1.5" fill="currentColor" opacity="0.25"/>
                                                 <rect x="9" y="37" width="22" height="8" rx="4" fill="currentColor"/>
+                                            @elseif ($fKey === 'tooltip_top')
+                                                <rect x="5" y="3" width="30" height="10" rx="4" fill="currentColor"/>
+                                                <polygon points="16,13 24,13 20,17" fill="currentColor"/>
+                                                <rect x="5" y="18" width="30" height="26" rx="4" stroke="currentColor" stroke-width="2" fill="#FFFFFF"/>
+                                                <rect x="12" y="23" width="16" height="16" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                            @elseif ($fKey === 'tooltip_bottom')
+                                                <rect x="5" y="4" width="30" height="26" rx="4" stroke="currentColor" stroke-width="2" fill="#FFFFFF"/>
+                                                <rect x="12" y="9" width="16" height="16" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <polygon points="16,35 24,35 20,31" fill="currentColor"/>
+                                                <rect x="5" y="35" width="30" height="10" rx="4" fill="currentColor"/>
+                                            @elseif ($fKey === 'ribbon')
+                                                <rect x="7" y="4" width="26" height="30" rx="4" stroke="currentColor" stroke-width="2" fill="#FFFFFF"/>
+                                                <rect x="12" y="10" width="16" height="17" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <polygon points="2,32 38,32 34,37.5 38,43 2,43 6,37.5" fill="currentColor"/>
+                                            @elseif ($fKey === 'ticket')
+                                                <rect x="5" y="4" width="30" height="40" rx="4" fill="currentColor"/>
+                                                <rect x="7.5" y="6.5" width="25" height="24" rx="2.5" fill="#FFFFFF"/>
+                                                <rect x="12" y="10" width="16" height="16" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <line x1="9" y1="33" x2="31" y2="33" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="3 2"/>
+                                                <circle cx="5" cy="33" r="3" fill="#F8FAFC"/><circle cx="35" cy="33" r="3" fill="#F8FAFC"/>
+                                            @elseif ($fKey === 'phone')
+                                                <rect x="6" y="3" width="28" height="42" rx="6" fill="currentColor"/>
+                                                <rect x="16" y="6" width="8" height="2" rx="1" fill="#FFFFFF"/>
+                                                <rect x="9" y="10" width="22" height="26" rx="3" fill="#FFFFFF"/>
+                                                <rect x="12" y="14" width="16" height="17" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <rect x="14" y="39" width="12" height="2.5" rx="1" fill="#FFFFFF"/>
+                                            @elseif ($fKey === 'luxury')
+                                                <rect x="4" y="4" width="32" height="40" rx="4" stroke="currentColor" stroke-width="2.2" fill="#FFFFFF"/>
+                                                <rect x="7.5" y="7.5" width="25" height="33" rx="2.5" stroke="currentColor" stroke-width="0.9" fill="none"/>
+                                                <rect x="12" y="12" width="16" height="17" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <rect x="13" y="33.5" width="14" height="2.5" rx="1" fill="currentColor"/>
+                                            @elseif ($fKey === 'dashed')
+                                                <rect x="5" y="5" width="30" height="32" rx="5" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" fill="#FFFFFF"/>
+                                                <rect x="12" y="12" width="16" height="17" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <rect x="9" y="33" width="22" height="9" rx="4.5" fill="currentColor"/>
+                                            @elseif ($fKey === 'bag')
+                                                <path d="M13 13 A7 7 0 0 1 27 13" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                                                <rect x="5" y="12" width="30" height="32" rx="4" fill="currentColor"/>
+                                                <rect x="7.5" y="14.5" width="25" height="20" rx="2.5" fill="#FFFFFF"/>
+                                                <rect x="12.5" y="17.5" width="15" height="14" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                            @elseif ($fKey === 'menu_card')
+                                                <rect x="5" y="4" width="30" height="40" rx="5" stroke="currentColor" stroke-width="2" fill="#FFFFFF"/>
+                                                <path d="M9 4 H31 Q35 4 35 8 V15 H5 V8 Q5 4 9 4 Z" fill="currentColor"/>
+                                                <rect x="14" y="11" width="12" height="2" rx="1" fill="#FFFFFF"/>
+                                                <rect x="11" y="20" width="18" height="18" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                            @else
+                                                <rect x="2" y="9" width="36" height="30" rx="5" fill="currentColor"/>
+                                                <rect x="13" y="11.5" width="22.5" height="25" rx="3" fill="#FFFFFF"/>
+                                                <rect x="16.5" y="15.5" width="15.5" height="17" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <rect x="6" y="18" width="3" height="12" rx="1.5" fill="#FFFFFF"/>
                                             @endif
                                         </svg>
-                                        <span class="text-xs font-semibold">{{ $fLabel }}</span>
+                                        <span class="text-[11px] font-semibold">{{ $fLabel }}</span>
                                     </button>
                                 @endforeach
                             </div>

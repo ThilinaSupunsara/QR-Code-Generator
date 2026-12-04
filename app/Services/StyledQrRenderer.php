@@ -307,6 +307,334 @@ class StyledQrRenderer
             return $canvas;
         }
 
+        if ($frameStyle === 'tooltip_top') {
+            $arrowH = max(14, (int) round($qrW * 0.04));
+            $bubbleH = $barH;
+            $boxH = $qrH + ($pad * 2);
+            $outW = $qrW + ($pad * 2);
+            $outH = $bubbleH + $arrowH + $boxH;
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            // Top speech bubble + downward pointer
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $bubbleH, $radius, $frameCol);
+            $cx = (int) round($outW / 2);
+            imagefilledpolygon($canvas, [
+                $cx - $arrowH, $bubbleH - 1,
+                $cx + $arrowH, $bubbleH - 1,
+                $cx, $bubbleH + $arrowH,
+            ], $frameCol);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, 0, $bubbleH, $textCol);
+
+            // QR container below
+            $boxY = $bubbleH + $arrowH;
+            $this->drawRoundedRect($canvas, 0, $boxY, $outW, $boxH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $border, $boxY + $border, $outW - $border * 2, $boxH - $border * 2, max(8, $radius - $border), $white);
+            imagecopy($canvas, $qrImg, $pad, $boxY + $pad, 0, 0, $qrW, $qrH);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'tooltip_bottom') {
+            $arrowH = max(14, (int) round($qrW * 0.04));
+            $bubbleH = $barH;
+            $boxH = $qrH + ($pad * 2);
+            $outW = $qrW + ($pad * 2);
+            $outH = $boxH + $arrowH + $bubbleH;
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            // QR container above
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $boxH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $border, $border, $outW - $border * 2, $boxH - $border * 2, max(8, $radius - $border), $white);
+            imagecopy($canvas, $qrImg, $pad, $pad, 0, 0, $qrW, $qrH);
+
+            // Bottom speech bubble + upward pointer
+            $bubY = $boxH + $arrowH;
+            $cx = (int) round($outW / 2);
+            imagefilledpolygon($canvas, [
+                $cx - $arrowH, $bubY + 1,
+                $cx + $arrowH, $bubY + 1,
+                $cx, $boxH,
+            ], $frameCol);
+            $this->drawRoundedRect($canvas, 0, $bubY, $outW, $bubbleH, $radius, $frameCol);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $bubY, $bubbleH, $textCol);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'ribbon') {
+            $ribbonH = max(46, (int) round($qrW * 0.15));
+            $notch = (int) round($ribbonH * 0.35);
+            $boxW = $qrW + ($pad * 2);
+            $boxH = $qrH + ($pad * 2);
+            $outW = $boxW + ($notch * 2);
+            $outH = $boxH + (int) round($ribbonH * 0.85);
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            // QR card centered
+            $this->drawRoundedRect($canvas, $notch, 0, $boxW, $boxH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $notch + $border, $border, $boxW - $border * 2, $boxH - $border * 2, max(8, $radius - $border), $white);
+            imagecopy($canvas, $qrImg, $notch + $pad, $pad, 0, 0, $qrW, $qrH);
+
+            // Notched ribbon banner across bottom
+            $ry = $boxH - (int) round($ribbonH * 0.25);
+            $ryMid = $ry + (int) round($ribbonH / 2);
+            $ryBot = $ry + $ribbonH;
+            imagefilledpolygon($canvas, [
+                0, $ry,
+                $outW - 1, $ry,
+                $outW - 1 - $notch, $ryMid,
+                $outW - 1, $ryBot,
+                0, $ryBot,
+                $notch, $ryMid,
+            ], $frameCol);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $ry, $ribbonH, $textCol, 0.42);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'ticket') {
+            $outW = $qrW + ($pad * 2);
+            $tearY = $qrH + ($pad * 2);
+            $outH = $tearY + $barH;
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+            $clear = imagecolorallocatealpha($canvas, 255, 255, 255, 127);
+
+            // Outer ticket body
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $border, $border, $outW - $border * 2, $tearY - $border * 2, max(8, $radius - $border), $white);
+            imagecopy($canvas, $qrImg, $pad, $pad, 0, 0, $qrW, $qrH);
+
+            // Dashed tear line
+            $dashW = max(10, (int) round($qrW * 0.03));
+            $gapW = max(8, (int) round($qrW * 0.025));
+            for ($dx = $pad; $dx < $outW - $pad; $dx += $dashW + $gapW) {
+                imagefilledrectangle($canvas, $dx, $tearY - 2, min($outW - $pad, $dx + $dashW), $tearY + 2, $white);
+            }
+
+            // Left & right semi-circle cutouts
+            $cutD = max(24, (int) round($qrW * 0.08));
+            imagealphablending($canvas, false);
+            imagefilledellipse($canvas, 0, $tearY, $cutD, $cutD, $clear);
+            imagefilledellipse($canvas, $outW - 1, $tearY, $cutD, $cutD, $clear);
+            imagealphablending($canvas, true);
+
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $tearY, $barH, $textCol);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'phone') {
+            $bezel = max(14, (int) round($qrW * 0.045));
+            $topBar = max(34, (int) round($qrW * 0.10));
+            $botBar = max(44, (int) round($qrW * 0.14));
+            $outW = $qrW + ($pad * 2) + ($bezel * 2);
+            $outH = $topBar + $qrH + ($pad * 2) + $botBar + $bezel;
+            $phoneR = max(28, (int) round($qrW * 0.10));
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            // Outer phone shell
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $phoneR, $frameCol);
+
+            // Speaker pill in top bezel
+            $spkW = (int) round($outW * 0.22);
+            $spkH = max(6, (int) round($topBar * 0.22));
+            $this->drawRoundedRect($canvas, (int) round(($outW - $spkW) / 2), (int) round(($topBar - $spkH) / 2), $spkW, $spkH, (int) round($spkH / 2), $textCol);
+
+            // Inner white screen
+            $scrX = $bezel;
+            $scrY = $topBar;
+            $scrW = $outW - ($bezel * 2);
+            $scrH = $qrH + ($pad * 2);
+            $this->drawRoundedRect($canvas, $scrX, $scrY, $scrW, $scrH, max(12, $phoneR - $bezel), $white);
+            imagecopy($canvas, $qrImg, $scrX + $pad, $scrY + $pad, 0, 0, $qrW, $qrH);
+
+            // Bottom label text inside chin
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $scrY + $scrH, $botBar, $textCol, 0.42);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'luxury') {
+            $outerPad = max(24, (int) round($qrW * 0.08));
+            $outW = $qrW + ($outerPad * 2);
+            $outH = $qrH + ($outerPad * 2) + $barH;
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+
+            // Clean white base
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $white);
+            // Outer thick border
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $border, $border, $outW - $border * 2, $outH - $border * 2, max(8, $radius - $border), $white);
+            // Inner thin hairline border
+            $inGap = $border + max(6, (int) round($qrW * 0.018));
+            $thin = max(2, (int) round($border * 0.4));
+            $this->drawRoundedRect($canvas, $inGap, $inGap, $outW - $inGap * 2, $outH - $inGap * 2, max(6, $radius - $inGap), $frameCol);
+            $this->drawRoundedRect($canvas, $inGap + $thin, $inGap + $thin, $outW - ($inGap + $thin) * 2, $outH - ($inGap + $thin) * 2, max(4, $radius - $inGap - $thin), $white);
+
+            imagecopy($canvas, $qrImg, $outerPad, $outerPad, 0, 0, $qrW, $qrH);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $qrH + $outerPad + (int) round($outerPad * 0.4), $barH, $frameCol, 0.40);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'dashed') {
+            $pillH = max(42, (int) round($qrW * 0.14));
+            $boxH = $qrH + ($pad * 2);
+            $outW = $qrW + ($pad * 2);
+            $outH = $boxH + (int) round($pillH * 0.65);
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $boxH, $radius, $white);
+
+            // Dashed border around box
+            $inset = max(6, (int) round($border * 1.1));
+            $dash = max(14, (int) round($qrW * 0.04));
+            $gap = max(10, (int) round($qrW * 0.03));
+            $thick = max(4, (int) round($border * 0.85));
+
+            for ($x = $inset + $radius; $x < $outW - $inset - $radius; $x += $dash + $gap) {
+                $x2 = min($outW - $inset - $radius, $x + $dash);
+                imagefilledrectangle($canvas, $x, $inset, $x2, $inset + $thick, $frameCol);
+                imagefilledrectangle($canvas, $x, $boxH - $inset - $thick, $x2, $boxH - $inset, $frameCol);
+            }
+            for ($y = $inset + $radius; $y < $boxH - $inset - $radius; $y += $dash + $gap) {
+                $y2 = min($boxH - $inset - $radius, $y + $dash);
+                imagefilledrectangle($canvas, $inset, $y, $inset + $thick, $y2, $frameCol);
+                imagefilledrectangle($canvas, $outW - $inset - $thick, $y, $outW - $inset, $y2, $frameCol);
+            }
+
+            imagecopy($canvas, $qrImg, $pad, $pad, 0, 0, $qrW, $qrH);
+
+            $pillW = (int) round($outW * 0.64);
+            $pillX = (int) round(($outW - $pillW) / 2);
+            $pillY = $boxH - (int) round($pillH * 0.45);
+            $this->drawRoundedRect($canvas, $pillX, $pillY, $pillW, $pillH, (int) round($pillH / 2), $frameCol);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $pillY, $pillH, $textCol, 0.42);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'bag') {
+            $handleH = max(44, (int) round($qrW * 0.15));
+            $outW = $qrW + ($pad * 2);
+            $bodyH = $qrH + ($pad * 2) + $barH;
+            $outH = $handleH + $bodyH;
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+            $clear = imagecolorallocatealpha($canvas, 255, 255, 255, 127);
+
+            // Curved handle arch at top
+            $hOutW = (int) round($outW * 0.44);
+            $hThick = max(10, (int) round($qrW * 0.032));
+            $cx = (int) round($outW / 2);
+            imagefilledellipse($canvas, $cx, $handleH + (int) round($handleH * 0.2), $hOutW, $handleH * 2, $frameCol);
+            imagealphablending($canvas, false);
+            imagefilledellipse($canvas, $cx, $handleH + (int) round($handleH * 0.2), $hOutW - $hThick * 2, ($handleH * 2) - $hThick * 2, $clear);
+            imagealphablending($canvas, true);
+
+            // Bag body
+            $this->drawRoundedRect($canvas, 0, $handleH, $outW, $bodyH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $border, $handleH + $border, $outW - $border * 2, $qrH + ($pad * 2) - $border, max(8, $radius - $border), $white);
+            imagecopy($canvas, $qrImg, $pad, $handleH + $pad, 0, 0, $qrW, $qrH);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $handleH + $qrH + ($pad * 2), $barH, $textCol);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'menu_card') {
+            $headerH = max(56, (int) round($qrW * 0.18));
+            $outW = $qrW + ($pad * 2);
+            $outH = $headerH + $qrH + ($pad * 2) + (int) round($pad * 0.5);
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            // Card base with colored border
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $border, $border, $outW - $border * 2, $outH - $border * 2, max(8, $radius - $border), $white);
+
+            // Colored top header band
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $headerH, $radius, $frameCol);
+            imagefilledrectangle($canvas, 0, (int) round($headerH / 2), $outW - 1, $headerH, $frameCol);
+
+            // Decorative subtle accent underline
+            $lineW = (int) round($outW * 0.28);
+            imagefilledrectangle($canvas, (int) round(($outW - $lineW) / 2), $headerH - max(6, (int) round($border * 1.1)), (int) round(($outW + $lineW) / 2), $headerH - max(3, (int) round($border * 0.5)), $textCol);
+
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, 0, $headerH - 4, $textCol, 0.40);
+            imagecopy($canvas, $qrImg, $pad, $headerH + $pad, 0, 0, $qrW, $qrH);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'side_bar') {
+            $sideW = max(120, (int) round($qrW * 0.34));
+            $outW = $sideW + $qrW + ($pad * 2);
+            $outH = $qrH + ($pad * 2);
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $sideW, $border, $outW - $sideW - $border, $outH - $border * 2, max(8, $radius - $border), $white);
+            imagecopy($canvas, $qrImg, $sideW + $pad, $pad, 0, 0, $qrW, $qrH);
+
+            // Rotated 90-degree vertical text inside left side strip
+            if (is_file($fontPath)) {
+                $maxH = $outH * 0.78;
+                $fontSize = max(14, $sideW * 0.28);
+                while ($fontSize > 10) {
+                    $bbox = imagettfbbox($fontSize, 0, $fontPath, $frameText);
+                    if (abs($bbox[2] - $bbox[0]) <= $maxH) {
+                        break;
+                    }
+                    $fontSize -= 2;
+                }
+                $bbox = imagettfbbox($fontSize, 0, $fontPath, $frameText);
+                $textW = abs($bbox[2] - $bbox[0]);
+                $textH = abs($bbox[7] - $bbox[1]);
+                $tx = (int) round(($sideW + $textH) / 2);
+                $ty = (int) round(($outH + $textW) / 2);
+                imagettftext($canvas, $fontSize, 90, $tx, $ty, $textCol, $fontPath, $frameText);
+            }
+
+            return $canvas;
+        }
+
         // 'bracket' — modern viewfinder corner brackets + bottom pill
         $pillH = max(42, (int) round($qrW * 0.14));
         $gap = max(14, (int) round($qrW * 0.04));
@@ -1020,6 +1348,250 @@ class StyledQrRenderer
                 $outW - 3, $outH - 3, $radius,
                 $pad, $pad, $innerSvg,
                 $outW / 2, $qrH + $pad * 1.7 + $barH * 0.55, $fontSize, $fcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'tooltip_top') {
+            $arrowH = max(14, (int) round($qrW * 0.04));
+            $boxH = $qrH + $pad * 2;
+            $outW = $qrW + $pad * 2;
+            $outH = $barH + $arrowH + $boxH;
+            $cx = $outW / 2;
+            $boxY = $barH + $arrowH;
+
+            $svg = sprintf(
+                '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<polygon points="%.1f,%d %.1f,%d %.1f,%d" fill="%s"/>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>'
+                . '<rect x="0" y="%d" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>',
+                $outW, $barH, $radius, $fcHex,
+                $cx - $arrowH, $barH - 1, $cx + $arrowH, $barH - 1, $cx, $barH + $arrowH, $fcHex,
+                $cx, $barH * 0.65, $fontSize, $ftcHex, $safeText,
+                $boxY, $outW, $boxH, $radius, $fcHex,
+                $border, $boxY + $border, $outW - $border * 2, $boxH - $border * 2, max(8, $radius - $border),
+                $pad, $boxY + $pad, $innerSvg
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'tooltip_bottom') {
+            $arrowH = max(14, (int) round($qrW * 0.04));
+            $boxH = $qrH + $pad * 2;
+            $outW = $qrW + $pad * 2;
+            $outH = $boxH + $arrowH + $barH;
+            $cx = $outW / 2;
+            $bubY = $boxH + $arrowH;
+
+            $svg = sprintf(
+                '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<polygon points="%.1f,%d %.1f,%d %.1f,%d" fill="%s"/>'
+                . '<rect x="0" y="%d" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+                $outW, $boxH, $radius, $fcHex,
+                $border, $border, $outW - $border * 2, $boxH - $border * 2, max(8, $radius - $border),
+                $pad, $pad, $innerSvg,
+                $cx - $arrowH, $bubY + 1, $cx + $arrowH, $bubY + 1, $cx, $boxH, $fcHex,
+                $bubY, $outW, $barH, $radius, $fcHex,
+                $cx, $bubY + $barH * 0.65, $fontSize, $ftcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'ribbon') {
+            $ribbonH = max(46, (int) round($qrW * 0.15));
+            $notch = (int) round($ribbonH * 0.35);
+            $boxW = $qrW + $pad * 2;
+            $boxH = $qrH + $pad * 2;
+            $outW = $boxW + $notch * 2;
+            $outH = $boxH + (int) round($ribbonH * 0.85);
+            $ry = $boxH - (int) round($ribbonH * 0.25);
+            $ryMid = $ry + $ribbonH / 2;
+            $ryBot = $ry + $ribbonH;
+
+            $svg = sprintf(
+                '<rect x="%d" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<polygon points="0,%d %d,%d %d,%.1f %d,%d 0,%d %d,%.1f" fill="%s"/>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+                $notch, $boxW, $boxH, $radius, $fcHex,
+                $notch + $border, $border, $boxW - $border * 2, $boxH - $border * 2, max(8, $radius - $border),
+                $notch + $pad, $pad, $innerSvg,
+                $ry, $outW, $ry, $outW - $notch, $ryMid, $outW, $ryBot, $ryBot, $notch, $ryMid, $fcHex,
+                $outW / 2, $ry + $ribbonH * 0.66, max(15, (int) round($ribbonH * 0.44)), $ftcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'ticket') {
+            $outW = $qrW + $pad * 2;
+            $tearY = $qrH + $pad * 2;
+            $outH = $tearY + $barH;
+            $cutR = max(12, (int) round($qrW * 0.04));
+
+            $svg = sprintf(
+                '<defs><mask id="ticketMask"><rect x="0" y="0" width="%d" height="%d" fill="#fff"/><circle cx="0" cy="%d" r="%d" fill="#000"/><circle cx="%d" cy="%d" r="%d" fill="#000"/></mask></defs>'
+                . '<g mask="url(#ticketMask)">'
+                . '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#ffffff" stroke-width="3" stroke-dasharray="10 8"/>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>'
+                . '</g>',
+                $outW, $outH, $tearY, $cutR, $outW, $tearY, $cutR,
+                $outW, $outH, $radius, $fcHex,
+                $border, $border, $outW - $border * 2, $tearY - $border * 2, max(8, $radius - $border),
+                $pad, $pad, $innerSvg,
+                $pad, $tearY, $outW - $pad, $tearY,
+                $outW / 2, $tearY + $barH * 0.65, $fontSize, $ftcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'phone') {
+            $bezel = max(14, (int) round($qrW * 0.045));
+            $topBar = max(34, (int) round($qrW * 0.10));
+            $botBar = max(44, (int) round($qrW * 0.14));
+            $outW = $qrW + ($pad * 2) + ($bezel * 2);
+            $outH = $topBar + $qrH + ($pad * 2) + $botBar + $bezel;
+            $phoneR = max(28, (int) round($qrW * 0.10));
+            $spkW = (int) round($outW * 0.22);
+            $spkH = max(6, (int) round($topBar * 0.22));
+            $scrW = $outW - $bezel * 2;
+            $scrH = $qrH + $pad * 2;
+
+            $svg = sprintf(
+                '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%.1f" y="%.1f" width="%d" height="%d" rx="%.1f" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+                $outW, $outH, $phoneR, $fcHex,
+                ($outW - $spkW) / 2, ($topBar - $spkH) / 2, $spkW, $spkH, $spkH / 2, $ftcHex,
+                $bezel, $topBar, $scrW, $scrH, max(12, $phoneR - $bezel),
+                $bezel + $pad, $topBar + $pad, $innerSvg,
+                $outW / 2, $topBar + $scrH + $botBar * 0.66, max(15, (int) round($botBar * 0.44)), $ftcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'luxury') {
+            $outerPad = max(24, (int) round($qrW * 0.08));
+            $outW = $qrW + $outerPad * 2;
+            $outH = $qrH + $outerPad * 2 + $barH;
+            $inGap = $border + max(6, (int) round($qrW * 0.018));
+
+            $svg = sprintf(
+                '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%d" fill="#ffffff" stroke="%s" stroke-width="%d"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="none" stroke="%s" stroke-width="2"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" letter-spacing="2" fill="%s">%s</text>',
+                $border / 2, $border / 2, $outW - $border, $outH - $border, $radius, $fcHex, $border,
+                $inGap, $inGap, $outW - $inGap * 2, $outH - $inGap * 2, max(6, $radius - $inGap), $fcHex,
+                $outerPad, $outerPad, $innerSvg,
+                $outW / 2, $qrH + $outerPad * 1.4 + $barH * 0.58, max(15, (int) round($barH * 0.42)), $fcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'dashed') {
+            $pillH = max(42, (int) round($qrW * 0.14));
+            $boxH = $qrH + $pad * 2;
+            $outW = $qrW + $pad * 2;
+            $outH = $boxH + (int) round($pillH * 0.65);
+            $pillW = (int) round($outW * 0.64);
+            $pillX = (int) round(($outW - $pillW) / 2);
+            $pillY = $boxH - (int) round($pillH * 0.45);
+            $pFont = max(14, (int) round($pillH * 0.44));
+
+            $svg = sprintf(
+                '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff" stroke="%s" stroke-width="%d" stroke-dasharray="14 10"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+                $border, $border, $outW - $border * 2, $boxH - $border * 2, $radius, $fcHex, max(4, (int) round($border * 0.85)),
+                $pad, $pad, $innerSvg,
+                $pillX, $pillY, $pillW, $pillH, (int) round($pillH / 2), $fcHex,
+                $outW / 2, $pillY + $pillH * 0.66, $pFont, $ftcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'bag') {
+            $handleH = max(44, (int) round($qrW * 0.15));
+            $outW = $qrW + $pad * 2;
+            $bodyH = $qrH + $pad * 2 + $barH;
+            $outH = $handleH + $bodyH;
+            $hRx = (int) round($outW * 0.20);
+            $hThick = max(10, (int) round($qrW * 0.032));
+
+            $svg = sprintf(
+                '<path d="M %.1f %d A %d %d 0 0 1 %.1f %d" fill="none" stroke="%s" stroke-width="%d" stroke-linecap="round"/>'
+                . '<rect x="0" y="%d" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+                ($outW / 2) - $hRx, $handleH + 4, $hRx, $handleH - 4, ($outW / 2) + $hRx, $handleH + 4, $fcHex, $hThick,
+                $handleH, $outW, $bodyH, $radius, $fcHex,
+                $border, $handleH + $border, $outW - $border * 2, $qrH + $pad * 2 - $border, max(8, $radius - $border),
+                $pad, $handleH + $pad, $innerSvg,
+                $outW / 2, $handleH + $qrH + $pad * 2 + $barH * 0.65, $fontSize, $ftcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'menu_card') {
+            $headerH = max(56, (int) round($qrW * 0.18));
+            $outW = $qrW + $pad * 2;
+            $outH = $headerH + $qrH + $pad * 2 + (int) round($pad * 0.5);
+            $lineW = (int) round($outW * 0.28);
+
+            $svg = sprintf(
+                '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<path d="M %d 0 H %d Q %d 0 %d %d V %d H 0 V %d Q 0 0 %d 0 Z" fill="%s"/>'
+                . '<rect x="%.1f" y="%d" width="%d" height="4" rx="2" fill="%s"/>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>'
+                . '<g transform="translate(%d, %d)">%s</g>',
+                $outW, $outH, $radius, $fcHex,
+                $border, $border, $outW - $border * 2, $outH - $border * 2, max(8, $radius - $border),
+                $radius, $outW - $radius, $outW, $outW, $radius, $headerH, $radius, $radius, $fcHex,
+                ($outW - $lineW) / 2, $headerH - 10, $lineW, $ftcHex,
+                $outW / 2, $headerH * 0.60, max(16, (int) round($headerH * 0.42)), $ftcHex, $safeText,
+                $pad, $headerH + $pad, $innerSvg
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'side_bar') {
+            $sideW = max(120, (int) round($qrW * 0.34));
+            $outW = $sideW + $qrW + $pad * 2;
+            $outH = $qrH + $pad * 2;
+
+            $svg = sprintf(
+                '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" transform="rotate(-90 %.1f %.1f)" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" letter-spacing="2" fill="%s">%s</text>',
+                $outW, $outH, $radius, $fcHex,
+                $sideW, $border, $outW - $sideW - $border, $outH - $border * 2, max(8, $radius - $border),
+                $sideW + $pad, $pad, $innerSvg,
+                $sideW / 2, $outH / 2 + 6, $sideW / 2, $outH / 2, max(16, (int) round($sideW * 0.28)), $ftcHex, $safeText
             );
 
             return [$svg, $outW, $outH];
