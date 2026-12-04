@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\QrCode\Generator as QrCodeGenerator;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -16,7 +17,7 @@ Route::get('/', function () {
         ->name('profile');
 
     // Add your routes here
-    Route::view('qr-code-generator', 'qr-code-generator')
+    Route::get('qr-code-generator', QrCodeGenerator::class)
         ->middleware(['auth', 'verified'])
         ->name('qr-code-generator');
 
