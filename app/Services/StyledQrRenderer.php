@@ -10,24 +10,6 @@ class StyledQrRenderer
 {
     /**
      * Render a styled QR code as PNG, WebP, or SVG binary string.
-     *
-     * @param  array{
-     *     patternStyle: string,
-     *     cornerSquareStyle: string,
-     *     cornerDotStyle: string,
-     *     fgColor: Color,
-     *     bgColor: Color,
-     *     transparentBg: bool,
-     *     cornerSquareColor: Color,
-     *     cornerDotColor: Color,
-     *     logoPath: ?string,
-     *     logoSizePercent: int,
-     *     logoWhitePadding: bool,
-     *     labelText: string,
-     *     labelFontSize: int,
-     *     labelColor: Color,
-     *     labelAlignment: string,
-     * }  $options
      */
     public function render(QrCodeInterface $qrCode, string $format, array $options): string
     {
@@ -40,20 +22,14 @@ class StyledQrRenderer
         return $this->renderRaster($matrix, $format, $options);
     }
 
-    /**
-     * Check if a cell belongs to one of the 3 finder patterns (7x7 corners).
-     */
     protected function isFinderCell(int $row, int $col, int $count): bool
     {
-        // Top-left
         if ($row < 7 && $col < 7) {
             return true;
         }
-        // Top-right
         if ($row < 7 && $col >= $count - 7) {
             return true;
         }
-        // Bottom-left
         if ($row >= $count - 7 && $col < 7) {
             return true;
         }
@@ -61,9 +37,6 @@ class StyledQrRenderer
         return false;
     }
 
-    /**
-     * Return the 3 finder pattern top-left origins [row, col].
-     */
     protected function finderOrigins(int $count): array
     {
         return [
@@ -74,15 +47,14 @@ class StyledQrRenderer
     }
 
     // -------------------------------------------------------------------------
-    // Raster Renderer (PNG / WebP) with 2x Supersampling for smooth anti-aliasing
+    // Raster Renderer (PNG / WebP) with 2x Supersampling
     // -------------------------------------------------------------------------
 
     protected function renderRaster($matrix, string $format, array $options): string
     {
-        $ss = 2; // 2x supersampling for crisp circles & rounded corners
+        $ss = 2;
         $count = $matrix->getBlockCount();
         $outerSize = $matrix->getOuterSize();
-        $innerSize = $matrix->getInnerSize();
         $marginLeft = $matrix->getMarginLeft();
         $blockSize = $matrix->getBlockSize();
 
@@ -129,7 +101,7 @@ class StyledQrRenderer
         $offsetY = $marginLeft * $ss;
         $bs = $blockSize * $ss;
 
-        // 1. Draw Data Pattern Modules (skip finder cells)
+        // 1. Draw Data Pattern Modules
         for ($row = 0; $row < $count; $row++) {
             for ($col = 0; $col < $count; $col++) {
                 if ($this->isFinderCell($row, $col, $count)) {
@@ -146,7 +118,7 @@ class StyledQrRenderer
             }
         }
 
-        // 2. Draw the 3 Finder Corners (Outer Frame + Inner Dot)
+        // 2. Draw 3 Finder Corners
         foreach ($this->finderOrigins($count) as [$fRow, $fCol]) {
             $fx = $offsetX + ($fCol * $bs);
             $fy = $offsetY + ($fRow * $bs);
@@ -155,7 +127,7 @@ class StyledQrRenderer
             $this->drawRasterCornerDot($img, $fx + (2 * $bs), $fy + (2 * $bs), $bs * 3, $cornerDotStyle, $cdAlloc);
         }
 
-        // 3. Draw Center Logo (if provided)
+        // 3. Draw Center Logo
         $logoPath = $options['logoPath'] ?? null;
         if ($logoPath && is_file($logoPath)) {
             $this->drawRasterLogo(
@@ -164,12 +136,11 @@ class StyledQrRenderer
                 $canvasW,
                 $outerSize * $ss,
                 (int) ($options['logoSizePercent'] ?? 24),
-                (bool) ($options['logoWhitePadding'] ?? true),
-                $transparentBg ? imagecolorallocatealpha($img, 255, 255, 255, 0) : $bgAlloc
+                (bool) ($options['logoWhitePadding'] ?? true)
             );
         }
 
-        // 4. Draw Bottom Label (if provided)
+        // 4. Draw Bottom Label
         if ($labelText !== '') {
             $fontPath = base_path('vendor/endroid/qr-code/assets/open_sans.ttf');
             if (is_file($fontPath)) {
@@ -192,28 +163,313 @@ class StyledQrRenderer
             }
         }
 
-        // Downsample 2x -> 1x with smooth resampling
-        $finalImg = imagecreatetruecolor($finalW, $finalH);
-        imagealphablending($finalImg, false);
-        imagesavealpha($finalImg, true);
+        // Downsample 2x -> 1x
+        $qrImg = imagecreatetruecolor($finalW, $finalH);
+        imagealphablending($qrImg, false);
+        imagesavealpha($qrImg, true);
         if ($transparentBg) {
-            $clear = imagecolorallocatealpha($finalImg, 255, 255, 255, 127);
-            imagefilledrectangle($finalImg, 0, 0, $finalW, $finalH, $clear);
+            $clear = imagecolorallocatealpha($qrImg, 255, 255, 255, 127);
+            imagefilledrectangle($qrImg, 0, 0, $finalW, $finalH, $clear);
         }
-        imagecopyresampled($finalImg, $img, 0, 0, 0, 0, $finalW, $finalH, $canvasW, $canvasH);
+        imagecopyresampled($qrImg, $img, 0, 0, 0, 0, $finalW, $finalH, $canvasW, $canvasH);
+        imagedestroy($img);
+
+        // 5. Wrap in Predefined Frame (if selected)
+        $frameStyle = $options['frameStyle'] ?? 'none';
+        if ($frameStyle !== 'none') {
+            $framedImg = $this->applyRasterFrame($qrImg, $frameStyle, $options);
+            imagedestroy($qrImg);
+            $qrImg = $framedImg;
+        }
+
+        // 6. Composite onto Background Image (if uploaded)
+        $bgImagePath = $options['bgImagePath'] ?? null;
+        if ($bgImagePath && is_file($bgImagePath)) {
+            $composited = $this->compositeOnBackgroundImage($qrImg, $bgImagePath, $options);
+            if ($composited) {
+                imagedestroy($qrImg);
+                $qrImg = $composited;
+            }
+        }
 
         ob_start();
         if ($format === 'webp' && function_exists('imagewebp')) {
-            imagewebp($finalImg, null, 92);
+            imagewebp($qrImg, null, 92);
         } else {
-            imagepng($finalImg);
+            imagepng($qrImg);
         }
         $binary = (string) ob_get_clean();
 
-        imagedestroy($img);
-        imagedestroy($finalImg);
+        imagedestroy($qrImg);
 
         return $binary;
+    }
+
+    protected function applyRasterFrame($qrImg, string $frameStyle, array $options)
+    {
+        $qrW = imagesx($qrImg);
+        $qrH = imagesy($qrImg);
+
+        $frameText = trim($options['frameText'] ?? 'SCAN ME');
+        if ($frameText === '') {
+            $frameText = 'SCAN ME';
+        }
+
+        $fc = $options['frameColor'] ?? new Color(15, 23, 42);
+        $ftc = $options['frameTextColor'] ?? new Color(255, 255, 255);
+        $fontPath = base_path('vendor/endroid/qr-code/assets/open_sans.ttf');
+
+        $pad = max(18, (int) round($qrW * 0.065));
+        $barH = max(48, (int) round($qrW * 0.16));
+        $radius = max(16, (int) round($qrW * 0.055));
+        $border = max(5, (int) round($qrW * 0.018));
+
+        if ($frameStyle === 'bottom_banner') {
+            $outW = $qrW + ($pad * 2);
+            $outH = $qrH + ($pad * 2) + $barH;
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $frameCol);
+            $innerW = $outW - ($border * 2);
+            $innerH = $qrH + ($pad * 2) - $border;
+            $this->drawRoundedRect($canvas, $border, $border, $innerW, $innerH, max(8, $radius - $border), $white);
+
+            imagecopy($canvas, $qrImg, $pad, $pad, 0, 0, $qrW, $qrH);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $qrH + ($pad * 2), $barH, $textCol);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'top_banner') {
+            $outW = $qrW + ($pad * 2);
+            $outH = $qrH + ($pad * 2) + $barH;
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $frameCol);
+            $innerW = $outW - ($border * 2);
+            $innerH = $qrH + ($pad * 2) - $border;
+            $this->drawRoundedRect($canvas, $border, $barH, $innerW, $innerH, max(8, $radius - $border), $white);
+
+            imagecopy($canvas, $qrImg, $pad, $barH + $pad - (int) round($border / 2), 0, 0, $qrW, $qrH);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, 0, $barH, $textCol);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'badge') {
+            $pillH = max(42, (int) round($qrW * 0.14));
+            $outW = $qrW + ($pad * 2);
+            $outH = $qrH + ($pad * 2) + (int) round($pillH * 0.65);
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+            $boxH = $qrH + ($pad * 2);
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $boxH, $radius, $frameCol);
+            $this->drawRoundedRect($canvas, $border, $border, $outW - ($border * 2), $boxH - ($border * 2), max(8, $radius - $border), $white);
+
+            imagecopy($canvas, $qrImg, $pad, $pad, 0, 0, $qrW, $qrH);
+
+            $pillW = (int) round($outW * 0.66);
+            $pillX = (int) round(($outW - $pillW) / 2);
+            $pillY = $boxH - (int) round($pillH * 0.42);
+            $this->drawRoundedRect($canvas, $pillX, $pillY, $pillW, $pillH, (int) round($pillH / 2), $frameCol);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $pillY, $pillH, $textCol, 0.42);
+
+            return $canvas;
+        }
+
+        if ($frameStyle === 'polaroid') {
+            $outW = $qrW + ($pad * 2);
+            $outH = $qrH + ($pad * 2) + $barH;
+            $canvas = $this->newTransparentCanvas($outW, $outH);
+
+            $borderCol = imagecolorallocatealpha($canvas, 226, 232, 240, 0);
+            $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+            $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+
+            $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $borderCol);
+            $this->drawRoundedRect($canvas, 3, 3, $outW - 6, $outH - 6, max(6, $radius - 3), $white);
+
+            imagecopy($canvas, $qrImg, $pad, $pad, 0, 0, $qrW, $qrH);
+            $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $qrH + ($pad * 2) - (int) round($pad * 0.35), $barH, $frameCol);
+
+            return $canvas;
+        }
+
+        // 'bracket' — modern viewfinder corner brackets + bottom pill
+        $pillH = max(42, (int) round($qrW * 0.14));
+        $gap = max(14, (int) round($qrW * 0.04));
+        $outW = $qrW + ($pad * 2);
+        $outH = $qrH + ($pad * 2) + $gap + $pillH;
+        $canvas = $this->newTransparentCanvas($outW, $outH);
+
+        $white = imagecolorallocatealpha($canvas, 255, 255, 255, 0);
+        $frameCol = imagecolorallocatealpha($canvas, $fc->getRed(), $fc->getGreen(), $fc->getBlue(), 0);
+        $textCol = imagecolorallocatealpha($canvas, $ftc->getRed(), $ftc->getGreen(), $ftc->getBlue(), 0);
+
+        $boxH = $qrH + ($pad * 2);
+        $this->drawRoundedRect($canvas, 0, 0, $outW, $outH, $radius, $white);
+
+        // Draw 4 thick L-brackets
+        $arm = (int) round($outW * 0.16);
+        $thick = max(6, (int) round($qrW * 0.02));
+        $inset = max(8, (int) round($pad * 0.35));
+
+        // Top-left
+        imagefilledrectangle($canvas, $inset, $inset, $inset + $arm, $inset + $thick, $frameCol);
+        imagefilledrectangle($canvas, $inset, $inset, $inset + $thick, $inset + $arm, $frameCol);
+        // Top-right
+        imagefilledrectangle($canvas, $outW - $inset - $arm, $inset, $outW - $inset, $inset + $thick, $frameCol);
+        imagefilledrectangle($canvas, $outW - $inset - $thick, $inset, $outW - $inset, $inset + $arm, $frameCol);
+        // Bottom-left
+        imagefilledrectangle($canvas, $inset, $boxH - $inset - $thick, $inset + $arm, $boxH - $inset, $frameCol);
+        imagefilledrectangle($canvas, $inset, $boxH - $inset - $arm, $inset + $thick, $boxH - $inset, $frameCol);
+        // Bottom-right
+        imagefilledrectangle($canvas, $outW - $inset - $arm, $boxH - $inset - $thick, $outW - $inset, $boxH - $inset, $frameCol);
+        imagefilledrectangle($canvas, $outW - $inset - $thick, $boxH - $inset - $arm, $outW - $inset, $boxH - $inset, $frameCol);
+
+        imagecopy($canvas, $qrImg, $pad, $pad, 0, 0, $qrW, $qrH);
+
+        $pillW = (int) round($outW * 0.68);
+        $pillX = (int) round(($outW - $pillW) / 2);
+        $pillY = $boxH + (int) round($gap * 0.4);
+        $this->drawRoundedRect($canvas, $pillX, $pillY, $pillW, $pillH, (int) round($pillH / 2), $frameCol);
+        $this->drawCenteredFrameText($canvas, $frameText, $fontPath, $outW, $pillY, $pillH, $textCol, 0.42);
+
+        return $canvas;
+    }
+
+    protected function drawCenteredFrameText($canvas, string $text, string $fontPath, int $canvasW, int $barY, int $barH, int $color, float $sizeRatio = 0.44): void
+    {
+        if (! is_file($fontPath) || trim($text) === '') {
+            return;
+        }
+
+        $maxW = $canvasW * 0.82;
+        $fontSize = max(12, $barH * $sizeRatio);
+
+        // Shrink font if text is long so it never overflows
+        while ($fontSize > 10) {
+            $bbox = imagettfbbox($fontSize, 0, $fontPath, $text);
+            $textW = abs($bbox[2] - $bbox[0]);
+            if ($textW <= $maxW) {
+                break;
+            }
+            $fontSize -= 2;
+        }
+
+        $bbox = imagettfbbox($fontSize, 0, $fontPath, $text);
+        $textW = abs($bbox[2] - $bbox[0]);
+        $textH = abs($bbox[7] - $bbox[1]);
+
+        $tx = (int) round(($canvasW - $textW) / 2);
+        $ty = (int) round($barY + (($barH + $textH) / 2) - 2);
+
+        imagettftext($canvas, $fontSize, 0, $tx, $ty, $color, $fontPath, $text);
+    }
+
+    protected function compositeOnBackgroundImage($qrImg, string $bgImagePath, array $options)
+    {
+        $info = @getimagesize($bgImagePath);
+        if (! $info) {
+            return null;
+        }
+
+        $bgSrc = match ($info[2]) {
+            IMAGETYPE_PNG => @imagecreatefrompng($bgImagePath),
+            IMAGETYPE_JPEG => @imagecreatefromjpeg($bgImagePath),
+            IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($bgImagePath) : null,
+            default => null,
+        };
+
+        if (! $bgSrc) {
+            return null;
+        }
+
+        $srcW = imagesx($bgSrc);
+        $srcH = imagesy($bgSrc);
+
+        // Scale background to a clean output size proportional to QR render size (max 2000px)
+        $targetMax = max(800, min(2000, (int) ($options['bgMaxDimension'] ?? 1200)));
+        $scaleRatio = min(1.0, $targetMax / max($srcW, $srcH));
+        $bgW = max(1, (int) round($srcW * $scaleRatio));
+        $bgH = max(1, (int) round($srcH * $scaleRatio));
+
+        $canvas = imagecreatetruecolor($bgW, $bgH);
+        imagealphablending($canvas, true);
+        imagesavealpha($canvas, true);
+        imagecopyresampled($canvas, $bgSrc, 0, 0, 0, 0, $bgW, $bgH, $srcW, $srcH);
+        imagedestroy($bgSrc);
+
+        $qrW = imagesx($qrImg);
+        $qrH = imagesy($qrImg);
+
+        $scalePercent = max(20, min(85, (int) ($options['bgQrScale'] ?? 45)));
+        $shorterSide = min($bgW, $bgH);
+        $drawW = (int) round($shorterSide * ($scalePercent / 100));
+        $drawH = (int) round($drawW * ($qrH / max(1, $qrW)));
+
+        if ($drawH > $bgH * 0.9) {
+            $drawH = (int) round($bgH * 0.9);
+            $drawW = (int) round($drawH * ($qrW / max(1, $qrH)));
+        }
+
+        $edgePad = (int) round($shorterSide * 0.05);
+        $position = $options['bgQrPosition'] ?? 'center';
+
+        [$posX, $posY] = match ($position) {
+            'top-left' => [$edgePad, $edgePad],
+            'top-right' => [$bgW - $drawW - $edgePad, $edgePad],
+            'bottom-left' => [$edgePad, $bgH - $drawH - $edgePad],
+            'bottom-right' => [$bgW - $drawW - $edgePad, $bgH - $drawH - $edgePad],
+            'bottom-center' => [(int) round(($bgW - $drawW) / 2), $bgH - $drawH - $edgePad],
+            default => [(int) round(($bgW - $drawW) / 2), (int) round(($bgH - $drawH) / 2)],
+        };
+
+        $cardBackdrop = (bool) ($options['bgQrCardBackdrop'] ?? true);
+        $hasFrame = ($options['frameStyle'] ?? 'none') !== 'none';
+
+        if ($cardBackdrop && ! $hasFrame) {
+            $cardPad = max(10, (int) round($drawW * 0.055));
+            $cardR = max(12, (int) round($drawW * 0.06));
+            $whiteCard = imagecolorallocatealpha($canvas, 255, 255, 255, 8);
+            $this->drawRoundedRect(
+                $canvas,
+                max(0, $posX - $cardPad),
+                max(0, $posY - $cardPad),
+                min($bgW, $drawW + $cardPad * 2),
+                min($bgH, $drawH + $cardPad * 2),
+                $cardR,
+                $whiteCard
+            );
+        }
+
+        imagecopyresampled($canvas, $qrImg, $posX, $posY, 0, 0, $drawW, $drawH, $qrW, $qrH);
+
+        return $canvas;
+    }
+
+    protected function newTransparentCanvas(int $w, int $h)
+    {
+        $canvas = imagecreatetruecolor($w, $h);
+        imagealphablending($canvas, false);
+        imagesavealpha($canvas, true);
+        $clear = imagecolorallocatealpha($canvas, 255, 255, 255, 127);
+        imagefilledrectangle($canvas, 0, 0, $w, $h, $clear);
+        imagealphablending($canvas, true);
+
+        return $canvas;
     }
 
     protected function drawRasterModule($img, float $x, float $y, float $bs, string $style, int $color): void
@@ -264,7 +520,7 @@ class StyledQrRenderer
                 $this->drawLeafRect($img, $rx, $ry, $rw, $rh, $r, $color, true, false, true, false);
                 break;
 
-            default: // square
+            default:
                 imagefilledrectangle($img, $ix, $iy, $ix + $iw - 1, $iy + $ih - 1, $color);
                 break;
         }
@@ -286,10 +542,6 @@ class StyledQrRenderer
         $inner = (int) round($bs * 5);
         $inX = (int) round($fx + $bs);
         $inY = (int) round($fy + $bs);
-
-        if ($transparentBg) {
-            imagealphablending($img, false);
-        }
 
         switch ($style) {
             case 'circle':
@@ -328,7 +580,7 @@ class StyledQrRenderer
                 imagealphablending($img, true);
                 break;
 
-            default: // square
+            default:
                 imagealphablending($img, true);
                 imagefilledrectangle($img, $x, $y, $x + $outer - 1, $y + $outer - 1, $color);
                 if ($transparentBg) {
@@ -371,7 +623,7 @@ class StyledQrRenderer
                 imagefilledpolygon($img, $points, $color);
                 break;
 
-            default: // square
+            default:
                 imagefilledrectangle($img, $x, $y, $x + $s - 1, $y + $s - 1, $color);
                 break;
         }
@@ -426,15 +678,8 @@ class StyledQrRenderer
         }
     }
 
-    protected function drawRasterLogo(
-        $canvas,
-        string $logoPath,
-        int $canvasW,
-        int $qrH,
-        int $logoSizePercent,
-        bool $whitePadding,
-        int $frameBgColor
-    ): void {
+    protected function drawRasterLogo($canvas, string $logoPath, int $canvasW, int $qrH, int $logoSizePercent, bool $whitePadding): void
+    {
         $info = @getimagesize($logoPath);
         if (! $info) {
             return;
@@ -477,7 +722,7 @@ class StyledQrRenderer
     }
 
     // -------------------------------------------------------------------------
-    // Pure Vector SVG Renderer
+    // Pure Vector SVG Renderer (with Frames & Background Image support)
     // -------------------------------------------------------------------------
 
     protected function renderSvg($matrix, array $options): string
@@ -491,8 +736,8 @@ class StyledQrRenderer
         $labelFontSize = max(10, (int) ($options['labelFontSize'] ?? 20));
         $labelAreaHeight = $labelText !== '' ? (int) round($labelFontSize * 2.1) : 0;
 
-        $totalW = $outerSize;
-        $totalH = $outerSize + $labelAreaHeight;
+        $qrW = $outerSize;
+        $qrH = $outerSize + $labelAreaHeight;
 
         $fgHex = $options['fgColor']->getHex();
         $bgHex = $options['bgColor']->getHex();
@@ -504,21 +749,12 @@ class StyledQrRenderer
         $cornerSquareStyle = $options['cornerSquareStyle'] ?? 'square';
         $cornerDotStyle = $options['cornerDotStyle'] ?? 'square';
 
-        $svg = [];
-        $svg[] = sprintf(
-            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="%d" height="%d" viewBox="0 0 %d %d">',
-            $totalW,
-            $totalH,
-            $totalW,
-            $totalH
-        );
-
+        $innerSvg = [];
         if (! $transparentBg) {
-            $svg[] = sprintf('<rect x="0" y="0" width="%d" height="%d" fill="%s"/>', $totalW, $totalH, $bgHex);
+            $innerSvg[] = sprintf('<rect x="0" y="0" width="%d" height="%d" fill="%s"/>', $qrW, $qrH, $bgHex);
         }
 
-        // 1. Data Pattern Modules
-        $svg[] = sprintf('<g fill="%s">', $fgHex);
+        $innerSvg[] = sprintf('<g fill="%s">', $fgHex);
         for ($row = 0; $row < $count; $row++) {
             for ($col = 0; $col < $count; $col++) {
                 if ($this->isFinderCell($row, $col, $count)) {
@@ -527,25 +763,20 @@ class StyledQrRenderer
                 if ($matrix->getBlockValue($row, $col) !== 1) {
                     continue;
                 }
-
                 $x = $marginLeft + ($col * $bs);
                 $y = $marginLeft + ($row * $bs);
-
-                $svg[] = $this->svgModule($x, $y, $bs, $patternStyle);
+                $innerSvg[] = $this->svgModule($x, $y, $bs, $patternStyle);
             }
         }
-        $svg[] = '</g>';
+        $innerSvg[] = '</g>';
 
-        // 2. Finder Corners (Outer Ring via evenodd path so transparent backgrounds work cleanly!)
         foreach ($this->finderOrigins($count) as [$fRow, $fCol]) {
             $fx = $marginLeft + ($fCol * $bs);
             $fy = $marginLeft + ($fRow * $bs);
-
-            $svg[] = $this->svgCornerSquare($fx, $fy, $bs, $cornerSquareStyle, $csHex);
-            $svg[] = $this->svgCornerDot($fx + 2 * $bs, $fy + 2 * $bs, $bs * 3, $cornerDotStyle, $cdHex);
+            $innerSvg[] = $this->svgCornerSquare($fx, $fy, $bs, $cornerSquareStyle, $csHex);
+            $innerSvg[] = $this->svgCornerDot($fx + 2 * $bs, $fy + 2 * $bs, $bs * 3, $cornerDotStyle, $cdHex);
         }
 
-        // 3. Center Logo (embedded base64)
         $logoPath = $options['logoPath'] ?? null;
         if ($logoPath && is_file($logoPath)) {
             $info = @getimagesize($logoPath);
@@ -561,13 +792,13 @@ class StyledQrRenderer
                     $targetH = $targetW;
                     $targetW = $targetH * ($srcW / max(1, $srcH));
                 }
-                $lx = ($totalW - $targetW) / 2;
+                $lx = ($qrW - $targetW) / 2;
                 $ly = ($outerSize - $targetH) / 2;
 
                 if (! empty($options['logoWhitePadding'])) {
                     $pad = max($targetW, $targetH) * 0.14;
                     $r = max($targetW, $targetH) * 0.16;
-                    $svg[] = sprintf(
+                    $innerSvg[] = sprintf(
                         '<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" fill="#ffffff"/>',
                         $lx - $pad,
                         $ly - $pad,
@@ -577,7 +808,7 @@ class StyledQrRenderer
                     );
                 }
 
-                $svg[] = sprintf(
+                $innerSvg[] = sprintf(
                     '<image x="%.2f" y="%.2f" width="%.2f" height="%.2f" href="data:%s;base64,%s" preserveAspectRatio="xMidYMid meet"/>',
                     $lx,
                     $ly,
@@ -589,7 +820,6 @@ class StyledQrRenderer
             }
         }
 
-        // 4. Bottom Label
         if ($labelText !== '') {
             $lblHex = $options['labelColor']->getHex();
             $align = $options['labelAlignment'] ?? 'center';
@@ -600,12 +830,12 @@ class StyledQrRenderer
             };
             $tx = match ($align) {
                 'left' => $marginLeft,
-                'right' => $totalW - $marginLeft,
-                default => $totalW / 2,
+                'right' => $qrW - $marginLeft,
+                default => $qrW / 2,
             };
             $ty = $outerSize + ($labelAreaHeight * 0.62);
 
-            $svg[] = sprintf(
+            $innerSvg[] = sprintf(
                 '<text x="%.2f" y="%.2f" text-anchor="%s" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="600" fill="%s">%s</text>',
                 $tx,
                 $ty,
@@ -616,9 +846,222 @@ class StyledQrRenderer
             );
         }
 
-        $svg[] = '</svg>';
+        $contentSvg = implode("\n", $innerSvg);
+        $finalW = $qrW;
+        $finalH = $qrH;
 
-        return implode("\n", $svg);
+        // Wrap in Predefined Frame (SVG)
+        $frameStyle = $options['frameStyle'] ?? 'none';
+        if ($frameStyle !== 'none') {
+            [$contentSvg, $finalW, $finalH] = $this->wrapSvgInFrame($contentSvg, $qrW, $qrH, $frameStyle, $options);
+        }
+
+        // Composite onto Background Image (SVG)
+        $bgImagePath = $options['bgImagePath'] ?? null;
+        if ($bgImagePath && is_file($bgImagePath)) {
+            $info = @getimagesize($bgImagePath);
+            if ($info) {
+                $bgW = $info[0];
+                $bgH = $info[1];
+                $mime = $info['mime'] ?? 'image/png';
+                $b64 = base64_encode((string) file_get_contents($bgImagePath));
+
+                $scalePercent = max(20, min(85, (int) ($options['bgQrScale'] ?? 45)));
+                $shorter = min($bgW, $bgH);
+                $drawW = $shorter * ($scalePercent / 100);
+                $drawH = $drawW * ($finalH / max(1, $finalW));
+                if ($drawH > $bgH * 0.9) {
+                    $drawH = $bgH * 0.9;
+                    $drawW = $drawH * ($finalW / max(1, $finalH));
+                }
+
+                $edgePad = $shorter * 0.05;
+                $position = $options['bgQrPosition'] ?? 'center';
+                [$posX, $posY] = match ($position) {
+                    'top-left' => [$edgePad, $edgePad],
+                    'top-right' => [$bgW - $drawW - $edgePad, $edgePad],
+                    'bottom-left' => [$edgePad, $bgH - $drawH - $edgePad],
+                    'bottom-right' => [$bgW - $drawW - $edgePad, $bgH - $drawH - $edgePad],
+                    'bottom-center' => [($bgW - $drawW) / 2, $bgH - $drawH - $edgePad],
+                    default => [($bgW - $drawW) / 2, ($bgH - $drawH) / 2],
+                };
+
+                $backdropRect = '';
+                if (! empty($options['bgQrCardBackdrop']) && $frameStyle === 'none') {
+                    $cp = max(10, $drawW * 0.055);
+                    $cr = max(12, $drawW * 0.06);
+                    $backdropRect = sprintf(
+                        '<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" fill="#ffffff" fill-opacity="0.94"/>',
+                        $posX - $cp,
+                        $posY - $cp,
+                        $drawW + $cp * 2,
+                        $drawH + $cp * 2,
+                        $cr
+                    );
+                }
+
+                $scaleX = $drawW / max(1, $finalW);
+                $scaleY = $drawH / max(1, $finalH);
+
+                return sprintf(
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" viewBox=\"0 0 %d %d\">\n<image x=\"0\" y=\"0\" width=\"%d\" height=\"%d\" href=\"data:%s;base64,%s\" preserveAspectRatio=\"xMidYMid slice\"/>\n%s\n<g transform=\"translate(%.2f, %.2f) scale(%.5f, %.5f)\">\n%s\n</g>\n</svg>",
+                    $bgW,
+                    $bgH,
+                    $bgW,
+                    $bgH,
+                    $bgW,
+                    $bgH,
+                    $mime,
+                    $b64,
+                    $backdropRect,
+                    $posX,
+                    $posY,
+                    $scaleX,
+                    $scaleY,
+                    $contentSvg
+                );
+            }
+        }
+
+        return sprintf(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" viewBox=\"0 0 %d %d\">\n%s\n</svg>",
+            $finalW,
+            $finalH,
+            $finalW,
+            $finalH,
+            $contentSvg
+        );
+    }
+
+    protected function wrapSvgInFrame(string $innerSvg, int $qrW, int $qrH, string $frameStyle, array $options): array
+    {
+        $frameText = trim($options['frameText'] ?? 'SCAN ME');
+        if ($frameText === '') {
+            $frameText = 'SCAN ME';
+        }
+        $safeText = htmlspecialchars($frameText, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
+        $fcHex = ($options['frameColor'] ?? new Color(15, 23, 42))->getHex();
+        $ftcHex = ($options['frameTextColor'] ?? new Color(255, 255, 255))->getHex();
+
+        $pad = max(18, (int) round($qrW * 0.065));
+        $barH = max(48, (int) round($qrW * 0.16));
+        $radius = max(16, (int) round($qrW * 0.055));
+        $border = max(5, (int) round($qrW * 0.018));
+        $fontSize = max(16, (int) round($barH * 0.46));
+
+        if ($frameStyle === 'bottom_banner') {
+            $outW = $qrW + $pad * 2;
+            $outH = $qrH + $pad * 2 + $barH;
+            $svg = sprintf(
+                '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+                $outW, $outH, $radius, $fcHex,
+                $border, $border, $outW - $border * 2, $qrH + $pad * 2 - $border, max(8, $radius - $border),
+                $pad, $pad, $innerSvg,
+                $outW / 2, $qrH + $pad * 2 + $barH * 0.65, $fontSize, $ftcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'top_banner') {
+            $outW = $qrW + $pad * 2;
+            $outH = $qrH + $pad * 2 + $barH;
+            $svg = sprintf(
+                '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>'
+                . '<g transform="translate(%d, %d)">%s</g>',
+                $outW, $outH, $radius, $fcHex,
+                $border, $barH, $outW - $border * 2, $qrH + $pad * 2 - $border, max(8, $radius - $border),
+                $outW / 2, $barH * 0.65, $fontSize, $ftcHex, $safeText,
+                $pad, $barH + $pad - (int) round($border / 2), $innerSvg
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'badge') {
+            $pillH = max(42, (int) round($qrW * 0.14));
+            $boxH = $qrH + $pad * 2;
+            $outW = $qrW + $pad * 2;
+            $outH = $boxH + (int) round($pillH * 0.65);
+            $pillW = (int) round($outW * 0.66);
+            $pillX = (int) round(($outW - $pillW) / 2);
+            $pillY = $boxH - (int) round($pillH * 0.42);
+            $pFont = max(14, (int) round($pillH * 0.44));
+
+            $svg = sprintf(
+                '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="%s"/>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+                $outW, $boxH, $radius, $fcHex,
+                $border, $border, $outW - $border * 2, $boxH - $border * 2, max(8, $radius - $border),
+                $pad, $pad, $innerSvg,
+                $pillX, $pillY, $pillW, $pillH, (int) round($pillH / 2), $fcHex,
+                $outW / 2, $pillY + $pillH * 0.66, $pFont, $ftcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        if ($frameStyle === 'polaroid') {
+            $outW = $qrW + $pad * 2;
+            $outH = $qrH + $pad * 2 + $barH;
+            $svg = sprintf(
+                '<rect x="1.5" y="1.5" width="%d" height="%d" rx="%d" fill="#ffffff" stroke="#e2e8f0" stroke-width="3"/>'
+                . '<g transform="translate(%d, %d)">%s</g>'
+                . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+                $outW - 3, $outH - 3, $radius,
+                $pad, $pad, $innerSvg,
+                $outW / 2, $qrH + $pad * 1.7 + $barH * 0.55, $fontSize, $fcHex, $safeText
+            );
+
+            return [$svg, $outW, $outH];
+        }
+
+        // bracket
+        $pillH = max(42, (int) round($qrW * 0.14));
+        $gap = max(14, (int) round($qrW * 0.04));
+        $boxH = $qrH + $pad * 2;
+        $outW = $qrW + $pad * 2;
+        $outH = $boxH + $gap + $pillH;
+        $arm = (int) round($outW * 0.16);
+        $thick = max(6, (int) round($qrW * 0.02));
+        $inset = max(10, (int) round($pad * 0.4));
+        $pillW = (int) round($outW * 0.68);
+        $pillX = (int) round(($outW - $pillW) / 2);
+        $pillY = $boxH + (int) round($gap * 0.4);
+        $pFont = max(14, (int) round($pillH * 0.44));
+
+        $brackets = sprintf(
+            '<path d="M %d %d V %d H %d M %d %d H %d V %d M %d %d V %d H %d M %d %d H %d V %d" fill="none" stroke="%s" stroke-width="%d" stroke-linecap="round"/>',
+            $inset, $inset + $arm, $inset, $inset + $arm,
+            $outW - $inset - $arm, $inset, $outW - $inset, $inset + $arm,
+            $inset, $boxH - $inset - $arm, $boxH - $inset, $inset + $arm,
+            $outW - $inset - $arm, $boxH - $inset, $outW - $inset, $boxH - $inset - $arm,
+            $fcHex, $thick
+        );
+
+        $svg = sprintf(
+            '<rect x="0" y="0" width="%d" height="%d" rx="%d" fill="#ffffff"/>'
+            . '%s'
+            . '<g transform="translate(%d, %d)">%s</g>'
+            . '<rect x="%d" y="%d" width="%d" height="%d" rx="%d" fill="%s"/>'
+            . '<text x="%.1f" y="%.1f" text-anchor="middle" font-family="\'Open Sans\', \'Outfit\', sans-serif" font-size="%d" font-weight="700" fill="%s">%s</text>',
+            $outW, $outH, $radius,
+            $brackets,
+            $pad, $pad, $innerSvg,
+            $pillX, $pillY, $pillW, $pillH, (int) round($pillH / 2), $fcHex,
+            $outW / 2, $pillY + $pillH * 0.66, $pFont, $ftcHex, $safeText
+        );
+
+        return [$svg, $outW, $outH];
     }
 
     protected function svgModule(float $x, float $y, float $bs, string $style): string
@@ -664,13 +1107,12 @@ class StyledQrRenderer
         if ($style === 'circle') {
             $cx = $fx + $outer / 2;
             $cy = $fy + $outer / 2;
-            $rMid = $bs * 3;
 
             return sprintf(
                 '<circle cx="%.2f" cy="%.2f" r="%.2f" fill="none" stroke="%s" stroke-width="%.2f"/>',
                 $cx,
                 $cy,
-                $rMid,
+                $bs * 3,
                 $hex,
                 $bs
             );

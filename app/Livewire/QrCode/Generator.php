@@ -78,6 +78,18 @@ class Generator extends Component
     public string $cornerSquareColor = '#4338CA';
     public string $cornerDotColor = '#0EA5E9';
 
+    // Predefined Frame Options
+    public string $frameStyle = 'none';
+    public string $frameText = 'SCAN ME';
+    public string $frameColor = '#0F172A';
+    public string $frameTextColor = '#FFFFFF';
+
+    // Background Image Overlay Options
+    public $bgImageFile = null;
+    public int $bgQrScale = 45;
+    public string $bgQrPosition = 'center';
+    public bool $bgQrCardBackdrop = true;
+
     public $logoFile = null;
     public int $logoSizePercent = 24;
     public bool $logoWhitePadding = true;
@@ -177,6 +189,30 @@ class Generator extends Component
         ];
     }
 
+    protected function frameStyles(): array
+    {
+        return [
+            'none' => 'No Frame',
+            'bottom_banner' => 'Bottom Bar',
+            'top_banner' => 'Top Bar',
+            'badge' => 'Pill Badge',
+            'polaroid' => 'Card',
+            'bracket' => 'Scanner',
+        ];
+    }
+
+    protected function bgPositions(): array
+    {
+        return [
+            'center' => 'Center',
+            'top-left' => 'Top Left',
+            'top-right' => 'Top Right',
+            'bottom-left' => 'Bottom Left',
+            'bottom-center' => 'Bottom Center',
+            'bottom-right' => 'Bottom Right',
+        ];
+    }
+
     public function applyColorPreset(string $fg, string $bg = '#FFFFFF'): void
     {
         $this->foregroundColor = $fg;
@@ -191,6 +227,13 @@ class Generator extends Component
         $this->refreshPreviewIfGenerated();
     }
 
+    public function removeBgImage(): void
+    {
+        $this->bgImageFile = null;
+        $this->resetValidation('bgImageFile');
+        $this->refreshPreviewIfGenerated();
+    }
+
     public function resetDesign(): void
     {
         $this->foregroundColor = '#0F172A';
@@ -202,6 +245,14 @@ class Generator extends Component
         $this->useCustomCornerColors = false;
         $this->cornerSquareColor = '#4338CA';
         $this->cornerDotColor = '#0EA5E9';
+        $this->frameStyle = 'none';
+        $this->frameText = 'SCAN ME';
+        $this->frameColor = '#0F172A';
+        $this->frameTextColor = '#FFFFFF';
+        $this->bgImageFile = null;
+        $this->bgQrScale = 45;
+        $this->bgQrPosition = 'center';
+        $this->bgQrCardBackdrop = true;
         $this->logoFile = null;
         $this->logoSizePercent = 24;
         $this->logoWhitePadding = true;
@@ -213,7 +264,7 @@ class Generator extends Component
         $this->margin = 20;
         $this->errorCorrection = 'high';
         $this->roundBlockSizeMode = 'margin';
-        $this->resetValidation(['logoFile', 'foregroundColor', 'backgroundColor', 'labelColor']);
+        $this->resetValidation(['logoFile', 'bgImageFile', 'foregroundColor', 'backgroundColor', 'labelColor']);
         $this->refreshPreviewIfGenerated();
     }
 
@@ -229,6 +280,14 @@ class Generator extends Component
             'useCustomCornerColors',
             'cornerSquareColor',
             'cornerDotColor',
+            'frameStyle',
+            'frameText',
+            'frameColor',
+            'frameTextColor',
+            'bgImageFile',
+            'bgQrScale',
+            'bgQrPosition',
+            'bgQrCardBackdrop',
             'logoFile',
             'logoSizePercent',
             'logoWhitePadding',
@@ -248,6 +307,12 @@ class Generator extends Component
             ]);
             // Automatically bump error correction to High when a logo is uploaded for best scannability
             $this->errorCorrection = 'high';
+        }
+
+        if ($property === 'bgImageFile' && $this->bgImageFile) {
+            $this->validateOnly('bgImageFile', [
+                'bgImageFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            ]);
         }
 
         if (in_array($property, $designProps, true)) {
@@ -306,6 +371,11 @@ class Generator extends Component
             'patternStyle' => ['in:square,rounded,dots,diamond,classy'],
             'cornerSquareStyle' => ['in:square,rounded,circle,leaf'],
             'cornerDotStyle' => ['in:square,rounded,dot,diamond'],
+            'frameStyle' => ['in:none,bottom_banner,top_banner,badge,polaroid,bracket'],
+            'frameText' => ['nullable', 'string', 'max:30'],
+            'bgImageFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
+            'bgQrScale' => ['integer', 'min:20', 'max:85'],
+            'bgQrPosition' => ['in:center,top-left,top-right,bottom-left,bottom-center,bottom-right'],
             'logoFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'logoSizePercent' => ['integer', 'min:15', 'max:35'],
             'labelText' => ['nullable', 'string', 'max:60'],
@@ -338,6 +408,8 @@ class Generator extends Component
             'longitude.required' => 'Please enter longitude (e.g. 79.8612).',
             'logoFile.image' => 'Logo must be a valid image (PNG, JPG, or WEBP).',
             'logoFile.max' => 'Logo image must be smaller than 2MB.',
+            'bgImageFile.image' => 'Background must be a valid image (PNG, JPG, or WEBP).',
+            'bgImageFile.max' => 'Background image must be smaller than 4MB.',
         ];
     }
 
@@ -403,10 +475,20 @@ class Generator extends Component
             backgroundColor: $bgColor,
         );
 
+        $bgImageRealPath = null;
+        if ($this->bgImageFile && method_exists($this->bgImageFile, 'getRealPath')) {
+            $candidateBg = $this->bgImageFile->getRealPath();
+            if ($candidateBg && File::exists($candidateBg)) {
+                $bgImageRealPath = $candidateBg;
+            }
+        }
+
         $useCustomStyle = $this->patternStyle !== 'square'
             || $this->cornerSquareStyle !== 'square'
             || $this->cornerDotStyle !== 'square'
-            || $this->useCustomCornerColors;
+            || $this->useCustomCornerColors
+            || $this->frameStyle !== 'none'
+            || $bgImageRealPath !== null;
 
         if ($useCustomStyle && $format !== 'eps') {
             $logoRealPath = null;
@@ -440,6 +522,15 @@ class Generator extends Component
                 'labelFontSize' => max(10, (int) round($this->labelFontSize * $scale)),
                 'labelColor' => $this->hexToColor($this->labelColor, 0),
                 'labelAlignment' => $this->labelAlignment,
+                'frameStyle' => $this->frameStyle,
+                'frameText' => trim($this->frameText),
+                'frameColor' => $this->hexToColor($this->frameColor, 0),
+                'frameTextColor' => $this->hexToColor($this->frameTextColor, 0),
+                'bgImagePath' => $bgImageRealPath,
+                'bgMaxDimension' => $asDataUri ? 900 : max(1200, $renderSize),
+                'bgQrScale' => $this->bgQrScale,
+                'bgQrPosition' => $this->bgQrPosition,
+                'bgQrCardBackdrop' => $this->bgQrCardBackdrop,
             ]);
 
             if ($format === 'pdf') {
@@ -878,6 +969,8 @@ class Generator extends Component
             'patternStyles' => $this->patternStyles(),
             'cornerSquareStyles' => $this->cornerSquareStyles(),
             'cornerDotStyles' => $this->cornerDotStyles(),
+            'frameStyles' => $this->frameStyles(),
+            'bgPositions' => $this->bgPositions(),
         ])->layout('layouts.app');
     }
 }

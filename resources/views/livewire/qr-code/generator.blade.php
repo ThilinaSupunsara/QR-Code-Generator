@@ -467,6 +467,22 @@
                             <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
                         @endif
                     </button>
+                    <button type="button" @click="designTab = 'frames'"
+                        :class="designTab === 'frames' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                        class="px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5">
+                        Frames
+                        @if ($frameStyle !== 'none')
+                            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                        @endif
+                    </button>
+                    <button type="button" @click="designTab = 'bgimage'"
+                        :class="designTab === 'bgimage' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                        class="px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5">
+                        BG Image
+                        @if ($bgImageFile)
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        @endif
+                    </button>
                     <button type="button" @click="designTab = 'logo'"
                         :class="designTab === 'logo' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'"
                         class="px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5">
@@ -671,7 +687,172 @@
                         </div>
                     </div>
 
-                    <!-- Tab 4: Center Logo -->
+                    <!-- Tab 4: Predefined Frames -->
+                    <div x-show="designTab === 'frames'" x-cloak class="space-y-5">
+                        <div>
+                            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2.5">
+                                Choose a Frame Template
+                            </p>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                @foreach ($frameStyles as $fKey => $fLabel)
+                                    <button
+                                        type="button"
+                                        wire:click="$set('frameStyle', '{{ $fKey }}')"
+                                        class="flex flex-col items-center justify-center gap-2 p-3 rounded-xl border transition-all {{ $frameStyle === $fKey ? 'border-indigo-600 bg-indigo-50/70 text-indigo-700 ring-2 ring-indigo-500/20' : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:border-slate-300 hover:bg-slate-50' }}"
+                                    >
+                                        <svg class="w-10 h-12" viewBox="0 0 40 48" fill="none">
+                                            @if ($fKey === 'none')
+                                                <rect x="6" y="10" width="28" height="28" rx="4" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 3"/>
+                                                <line x1="11" y1="15" x2="29" y2="33" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                                            @elseif ($fKey === 'bottom_banner')
+                                                <rect x="4" y="4" width="32" height="40" rx="5" fill="currentColor"/>
+                                                <rect x="6.5" y="6.5" width="27" height="26" rx="3" fill="#FFFFFF"/>
+                                                <rect x="11" y="11" width="18" height="17" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <rect x="12" y="36.5" width="16" height="3.5" rx="1.5" fill="#FFFFFF"/>
+                                            @elseif ($fKey === 'top_banner')
+                                                <rect x="4" y="4" width="32" height="40" rx="5" fill="currentColor"/>
+                                                <rect x="12" y="8" width="16" height="3.5" rx="1.5" fill="#FFFFFF"/>
+                                                <rect x="6.5" y="15.5" width="27" height="26" rx="3" fill="#FFFFFF"/>
+                                                <rect x="11" y="20" width="18" height="17" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                            @elseif ($fKey === 'badge')
+                                                <rect x="4" y="4" width="32" height="34" rx="5" stroke="currentColor" stroke-width="2.5" fill="#FFFFFF"/>
+                                                <rect x="11" y="10" width="18" height="18" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <rect x="9" y="33" width="22" height="10" rx="5" fill="currentColor"/>
+                                                <rect x="14" y="36.8" width="12" height="2.4" rx="1" fill="#FFFFFF"/>
+                                            @elseif ($fKey === 'polaroid')
+                                                <rect x="4" y="4" width="32" height="40" rx="5" stroke="currentColor" stroke-width="1.6" fill="#FFFFFF"/>
+                                                <rect x="9" y="9" width="22" height="22" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <rect x="12" y="36" width="16" height="3" rx="1.5" fill="currentColor"/>
+                                            @else
+                                                <path d="M12 6 H6 V12 M28 6 H34 V12 M6 28 V34 H12 M34 28 V34 H28" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+                                                <rect x="11" y="11" width="18" height="18" rx="1.5" fill="currentColor" opacity="0.25"/>
+                                                <rect x="9" y="37" width="22" height="8" rx="4" fill="currentColor"/>
+                                            @endif
+                                        </svg>
+                                        <span class="text-xs font-semibold">{{ $fLabel }}</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        @if ($frameStyle !== 'none')
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+                                <div>
+                                    <label for="frame-text" class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                                        Frame Text
+                                    </label>
+                                    <input
+                                        id="frame-text"
+                                        type="text"
+                                        wire:model.live.debounce.300ms="frameText"
+                                        placeholder="SCAN ME"
+                                        maxlength="30"
+                                        class="block w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                                        Frame Color
+                                    </label>
+                                    <div class="flex items-center gap-2">
+                                        <input type="color" wire:model.live="frameColor"
+                                            class="h-10 w-11 rounded-lg border border-slate-200 cursor-pointer bg-white p-0.5" />
+                                        <input type="text" wire:model.live.debounce.300ms="frameColor"
+                                            class="block w-full px-2.5 py-2 text-xs font-mono uppercase text-slate-800 bg-slate-50 border border-slate-200 rounded-xl" />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                                        Text Color
+                                    </label>
+                                    <div class="flex items-center gap-2">
+                                        <input type="color" wire:model.live="frameTextColor"
+                                            class="h-10 w-11 rounded-lg border border-slate-200 cursor-pointer bg-white p-0.5" />
+                                        <input type="text" wire:model.live.debounce.300ms="frameTextColor"
+                                            class="block w-full px-2.5 py-2 text-xs font-mono uppercase text-slate-800 bg-slate-50 border border-slate-200 rounded-xl" />
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+
+                    <!-- Tab 5: Background Image Overlay -->
+                    <div x-show="designTab === 'bgimage'" x-cloak class="space-y-5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">
+                                Upload Background Image (Poster / Flyer / Card — max 4MB)
+                            </label>
+                            <div class="flex flex-wrap items-center gap-4">
+                                <label class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-xs sm:text-sm font-semibold text-indigo-700 cursor-pointer transition-colors">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                    </svg>
+                                    <span>{{ $bgImageFile ? 'Change Background Image' : 'Upload Background Image' }}</span>
+                                    <input type="file" wire:model="bgImageFile" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                                </label>
+
+                                @if ($bgImageFile)
+                                    <div class="flex items-center gap-3 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200">
+                                        <img src="{{ $bgImageFile->temporaryUrl() }}" alt="Background preview" class="w-10 h-10 object-cover rounded" />
+                                        <button type="button" wire:click="removeBgImage" class="text-xs font-semibold text-red-600 hover:text-red-700">
+                                            Remove
+                                        </button>
+                                    </div>
+                                @endif
+
+                                <span wire:loading wire:target="bgImageFile" class="text-xs text-indigo-600 font-medium">
+                                    Uploading background...
+                                </span>
+                            </div>
+                            @error('bgImageFile')
+                                <p class="mt-1.5 text-xs font-medium text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <label for="bg-qr-scale" class="text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                                        QR Size on Image
+                                    </label>
+                                    <span class="text-xs font-bold text-indigo-600">{{ $bgQrScale }}%</span>
+                                </div>
+                                <input
+                                    id="bg-qr-scale"
+                                    type="range"
+                                    min="20"
+                                    max="85"
+                                    wire:model.live="bgQrScale"
+                                    class="w-full accent-indigo-600 cursor-pointer mt-2"
+                                />
+                            </div>
+
+                            <div>
+                                <label for="bg-qr-pos" class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                                    QR Position
+                                </label>
+                                <select
+                                    id="bg-qr-pos"
+                                    wire:model.live="bgQrPosition"
+                                    class="block w-full px-3.5 py-2.5 text-sm text-slate-900 bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                                >
+                                    @foreach ($bgPositions as $posKey => $posLabel)
+                                        <option value="{{ $posKey }}">{{ $posLabel }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+
+                        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                            <input type="checkbox" wire:model.live="bgQrCardBackdrop"
+                                class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/30" />
+                            <span class="text-sm text-slate-600">Add clean rounded white card behind QR (recommended for busy backgrounds)</span>
+                        </label>
+                    </div>
+
+                    <!-- Tab 6: Center Logo -->
                     <div x-show="designTab === 'logo'" x-cloak class="space-y-5">
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">
