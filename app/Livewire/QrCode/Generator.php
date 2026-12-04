@@ -2,14 +2,24 @@
 
 namespace App\Livewire\QrCode;
 
+use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
+use Endroid\QrCode\Label\Font\OpenSans;
+use Endroid\QrCode\Label\Label;
+use Endroid\QrCode\Label\LabelAlignment;
+use Endroid\QrCode\Logo\Logo;
 use Endroid\QrCode\QrCode;
+use Endroid\QrCode\RoundBlockSizeMode;
 use Endroid\QrCode\Writer\PngWriter;
+use Illuminate\Support\Facades\File;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class Generator extends Component
 {
+    use WithFileUploads;
+
     public string $type = 'url';
 
     // URL
@@ -52,6 +62,25 @@ class Generator extends Component
     public string $latitude = '';
     public string $longitude = '';
 
+    // Design & Customization Options
+    public string $foregroundColor = '#0F172A';
+    public string $backgroundColor = '#FFFFFF';
+    public bool $transparentBackground = false;
+
+    public $logoFile = null;
+    public int $logoSizePercent = 24;
+    public bool $logoWhitePadding = true;
+
+    public string $labelText = '';
+    public int $labelFontSize = 20;
+    public string $labelColor = '#0F172A';
+    public string $labelAlignment = 'center';
+
+    public int $size = 1000;
+    public int $margin = 20;
+    public string $errorCorrection = 'high';
+    public string $roundBlockSizeMode = 'margin';
+
     // Generated state
     public ?string $qrDataUri = null;
     public ?string $generatedPayload = null;
@@ -60,9 +89,7 @@ class Generator extends Component
 
     public function setType(string $type): void
     {
-        $allowed = ['url', 'text', 'wifi', 'whatsapp', 'phone', 'sms', 'email', 'vcard', 'location'];
-
-        if (! in_array($type, $allowed, true)) {
+        if (! array_key_exists($type, $this->contentTypes())) {
             return;
         }
 
@@ -70,9 +97,103 @@ class Generator extends Component
         $this->resetValidation();
     }
 
+    protected function contentTypes(): array
+    {
+        return [
+            'url' => ['label' => 'URL', 'icon' => 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1'],
+            'text' => ['label' => 'Text', 'icon' => 'M4 6h16M4 12h16M4 18h10'],
+            'wifi' => ['label' => 'Wi-Fi', 'icon' => 'M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0'],
+            'whatsapp' => ['label' => 'WhatsApp', 'icon' => 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z'],
+            'phone' => ['label' => 'Phone', 'icon' => 'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z'],
+            'sms' => ['label' => 'SMS', 'icon' => 'M7 8h10M7 12h6m-2 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z'],
+            'email' => ['label' => 'Email', 'icon' => 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'],
+            'vcard' => ['label' => 'vCard', 'icon' => 'M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2'],
+            'location' => ['label' => 'Location', 'icon' => 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z'],
+        ];
+    }
+
+    protected function colorPresets(): array
+    {
+        return [
+            ['name' => 'Classic', 'fg' => '#000000', 'bg' => '#FFFFFF'],
+            ['name' => 'Slate', 'fg' => '#0F172A', 'bg' => '#FFFFFF'],
+            ['name' => 'Indigo', 'fg' => '#4338CA', 'bg' => '#FFFFFF'],
+            ['name' => 'Ocean', 'fg' => '#0369A1', 'bg' => '#F0F9FF'],
+            ['name' => 'Emerald', 'fg' => '#047857', 'bg' => '#FFFFFF'],
+            ['name' => 'Crimson', 'fg' => '#BE123C', 'bg' => '#FFFFFF'],
+            ['name' => 'Midnight', 'fg' => '#FFFFFF', 'bg' => '#0F172A'],
+        ];
+    }
+
+    public function applyColorPreset(string $fg, string $bg = '#FFFFFF'): void
+    {
+        $this->foregroundColor = $fg;
+        $this->backgroundColor = $bg;
+        $this->refreshPreviewIfGenerated();
+    }
+
+    public function removeLogo(): void
+    {
+        $this->logoFile = null;
+        $this->resetValidation('logoFile');
+        $this->refreshPreviewIfGenerated();
+    }
+
+    public function resetDesign(): void
+    {
+        $this->foregroundColor = '#0F172A';
+        $this->backgroundColor = '#FFFFFF';
+        $this->transparentBackground = false;
+        $this->logoFile = null;
+        $this->logoSizePercent = 24;
+        $this->logoWhitePadding = true;
+        $this->labelText = '';
+        $this->labelFontSize = 20;
+        $this->labelColor = '#0F172A';
+        $this->labelAlignment = 'center';
+        $this->size = 1000;
+        $this->margin = 20;
+        $this->errorCorrection = 'high';
+        $this->roundBlockSizeMode = 'margin';
+        $this->resetValidation(['logoFile', 'foregroundColor', 'backgroundColor', 'labelColor']);
+        $this->refreshPreviewIfGenerated();
+    }
+
+    public function updated(string $property): void
+    {
+        $designProps = [
+            'foregroundColor',
+            'backgroundColor',
+            'transparentBackground',
+            'logoFile',
+            'logoSizePercent',
+            'logoWhitePadding',
+            'labelText',
+            'labelFontSize',
+            'labelColor',
+            'labelAlignment',
+            'size',
+            'margin',
+            'errorCorrection',
+            'roundBlockSizeMode',
+        ];
+
+        if ($property === 'logoFile' && $this->logoFile) {
+            $this->validateOnly('logoFile', [
+                'logoFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            ]);
+            // Automatically bump error correction to High when a logo is uploaded for best scannability
+            $this->errorCorrection = 'high';
+        }
+
+        if (in_array($property, $designProps, true)) {
+            $this->refreshPreviewIfGenerated();
+        }
+    }
+
     protected function rules(): array
     {
-        return match ($this->type) {
+        $contentRules = match ($this->type) {
             'url' => [
                 'url' => ['required', 'url', 'max:2048'],
             ],
@@ -116,6 +237,20 @@ class Generator extends Component
             ],
             default => [],
         };
+
+        $designRules = [
+            'logoFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            'logoSizePercent' => ['integer', 'min:15', 'max:35'],
+            'labelText' => ['nullable', 'string', 'max:60'],
+            'labelFontSize' => ['integer', 'min:12', 'max:40'],
+            'labelAlignment' => ['in:left,center,right'],
+            'size' => ['integer', 'in:300,600,1000,1500,2000'],
+            'margin' => ['integer', 'min:0', 'max:60'],
+            'errorCorrection' => ['in:low,medium,quartile,high'],
+            'roundBlockSizeMode' => ['in:margin,enlarge,shrink,none'],
+        ];
+
+        return array_merge($contentRules, $designRules);
     }
 
     protected function messages(): array
@@ -134,6 +269,8 @@ class Generator extends Component
             'vcardName.required' => 'Please enter a contact name.',
             'latitude.required' => 'Please enter latitude (e.g. 6.9271).',
             'longitude.required' => 'Please enter longitude (e.g. 79.8612).',
+            'logoFile.image' => 'Logo must be a valid image (PNG, JPG, or WEBP).',
+            'logoFile.max' => 'Logo image must be smaller than 2MB.',
         ];
     }
 
@@ -157,21 +294,201 @@ class Generator extends Component
 
         [$payload, $label] = $this->buildPayload();
 
-        $qrCode = new QrCode(
-            data: $payload,
-            encoding: new Encoding('UTF-8'),
-            errorCorrectionLevel: ErrorCorrectionLevel::High,
-            size: 600,
-            margin: 20,
-        );
-
-        $writer = new PngWriter();
-        $result = $writer->write($qrCode);
-
-        $this->qrDataUri = $result->getDataUri();
         $this->generatedPayload = $payload;
         $this->generatedLabel = $label;
         $this->generatedType = $this->type;
+
+        $this->qrDataUri = $this->renderQrOutput($payload, 600, true);
+    }
+
+    protected function refreshPreviewIfGenerated(): void
+    {
+        if (! $this->generatedPayload) {
+            return;
+        }
+
+        try {
+            $this->qrDataUri = $this->renderQrOutput($this->generatedPayload, 600, true);
+        } catch (\Throwable $e) {
+            // Keep existing preview if transient invalid hex while typing
+        }
+    }
+
+    protected function renderQrOutput(string $payload, int $renderSize, bool $asDataUri = false): string
+    {
+        $scale = $renderSize / 600;
+        $scaledMargin = (int) round($this->margin * $scale);
+
+        $fgColor = $this->hexToColor($this->foregroundColor, 0);
+        $bgColor = $this->transparentBackground
+            ? new Color(255, 255, 255, 127)
+            : $this->hexToColor($this->backgroundColor, 0);
+
+        $qrCode = new QrCode(
+            data: $payload,
+            encoding: new Encoding('UTF-8'),
+            errorCorrectionLevel: $this->resolveErrorCorrectionLevel(),
+            size: $renderSize,
+            margin: $scaledMargin,
+            roundBlockSizeMode: $this->resolveRoundBlockSizeMode(),
+            foregroundColor: $fgColor,
+            backgroundColor: $bgColor,
+        );
+
+        $tempLogoPath = null;
+        $logo = null;
+
+        if ($this->logoFile && method_exists($this->logoFile, 'getRealPath')) {
+            $realPath = $this->logoFile->getRealPath();
+            if ($realPath && File::exists($realPath)) {
+                $logoTargetPath = $realPath;
+
+                if ($this->logoWhitePadding) {
+                    $paddedPath = $this->createPaddedLogo($realPath);
+                    if ($paddedPath) {
+                        $tempLogoPath = $paddedPath;
+                        $logoTargetPath = $paddedPath;
+                    }
+                }
+
+                $logoWidth = (int) round($renderSize * ($this->logoSizePercent / 100));
+
+                $logo = new Logo(
+                    path: $logoTargetPath,
+                    resizeToWidth: max(40, $logoWidth),
+                    punchoutBackground: $this->logoWhitePadding,
+                );
+            }
+        }
+
+        $label = null;
+        if (trim($this->labelText) !== '') {
+            $scaledFontSize = max(10, (int) round($this->labelFontSize * $scale));
+            $label = new Label(
+                text: trim($this->labelText),
+                font: new OpenSans($scaledFontSize),
+                alignment: $this->resolveLabelAlignment(),
+                textColor: $this->hexToColor($this->labelColor, 0),
+            );
+        }
+
+        try {
+            $writer = new PngWriter();
+            $result = $writer->write($qrCode, $logo, $label);
+
+            return $asDataUri ? $result->getDataUri() : $result->getString();
+        } finally {
+            if ($tempLogoPath && File::exists($tempLogoPath)) {
+                File::delete($tempLogoPath);
+            }
+        }
+    }
+
+    protected function createPaddedLogo(string $sourcePath): ?string
+    {
+        $info = @getimagesize($sourcePath);
+        if (! $info) {
+            return null;
+        }
+
+        $originalImage = match ($info[2]) {
+            IMAGETYPE_PNG => @imagecreatefrompng($sourcePath),
+            IMAGETYPE_JPEG => @imagecreatefromjpeg($sourcePath),
+            IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($sourcePath) : null,
+            default => null,
+        };
+
+        if (! $originalImage) {
+            return null;
+        }
+
+        $origWidth = imagesx($originalImage);
+        $origHeight = imagesy($originalImage);
+
+        $paddingX = (int) round($origWidth * 0.14);
+        $paddingY = (int) round($origHeight * 0.14);
+        $newWidth = $origWidth + ($paddingX * 2);
+        $newHeight = $origHeight + ($paddingY * 2);
+
+        $paddedImage = imagecreatetruecolor($newWidth, $newHeight);
+        $white = imagecolorallocate($paddedImage, 255, 255, 255);
+        imagefilledrectangle($paddedImage, 0, 0, $newWidth, $newHeight, $white);
+
+        imagealphablending($paddedImage, true);
+        imagecopyresampled(
+            $paddedImage,
+            $originalImage,
+            $paddingX,
+            $paddingY,
+            0,
+            0,
+            $origWidth,
+            $origHeight,
+            $origWidth,
+            $origHeight
+        );
+
+        $tempDir = storage_path('app/temp');
+        if (! File::exists($tempDir)) {
+            File::makeDirectory($tempDir, 0755, true);
+        }
+
+        $tempLogoPath = $tempDir . '/qr_padded_logo_' . uniqid() . '.png';
+        imagepng($paddedImage, $tempLogoPath);
+
+        imagedestroy($originalImage);
+        imagedestroy($paddedImage);
+
+        return $tempLogoPath;
+    }
+
+    protected function hexToColor(string $hex, int $alpha = 0): Color
+    {
+        $clean = ltrim(trim($hex), '#');
+
+        if (strlen($clean) === 3) {
+            $clean = $clean[0] . $clean[0] . $clean[1] . $clean[1] . $clean[2] . $clean[2];
+        }
+
+        if (! preg_match('/^[0-9A-Fa-f]{6}$/', $clean)) {
+            return new Color(0, 0, 0, $alpha);
+        }
+
+        return new Color(
+            hexdec(substr($clean, 0, 2)),
+            hexdec(substr($clean, 2, 2)),
+            hexdec(substr($clean, 4, 2)),
+            $alpha
+        );
+    }
+
+    protected function resolveErrorCorrectionLevel(): ErrorCorrectionLevel
+    {
+        return match ($this->errorCorrection) {
+            'low' => ErrorCorrectionLevel::Low,
+            'medium' => ErrorCorrectionLevel::Medium,
+            'quartile' => ErrorCorrectionLevel::Quartile,
+            default => ErrorCorrectionLevel::High,
+        };
+    }
+
+    protected function resolveRoundBlockSizeMode(): RoundBlockSizeMode
+    {
+        return match ($this->roundBlockSizeMode) {
+            'enlarge' => RoundBlockSizeMode::Enlarge,
+            'shrink' => RoundBlockSizeMode::Shrink,
+            'none' => RoundBlockSizeMode::None,
+            default => RoundBlockSizeMode::Margin,
+        };
+    }
+
+    protected function resolveLabelAlignment(): LabelAlignment
+    {
+        return match ($this->labelAlignment) {
+            'left' => LabelAlignment::Left,
+            'right' => LabelAlignment::Right,
+            default => LabelAlignment::Center,
+        };
     }
 
     protected function buildPayload(): array
@@ -272,20 +589,10 @@ class Generator extends Component
             return null;
         }
 
-        $qrCode = new QrCode(
-            data: $this->generatedPayload,
-            encoding: new Encoding('UTF-8'),
-            errorCorrectionLevel: ErrorCorrectionLevel::High,
-            size: 1000,
-            margin: 20,
-        );
-
-        $writer = new PngWriter();
-        $result = $writer->write($qrCode);
-        $qrCodeImage = $result->getString();
+        $qrCodeImage = $this->renderQrOutput($this->generatedPayload, $this->size, false);
 
         $typeSlug = $this->generatedType ?: 'qr';
-        $fileName = "QR_{$typeSlug}_" . date('Y-m-d_H-i-s') . '.png';
+        $fileName = "QR_{$typeSlug}_{$this->size}px_" . date('Y-m-d_H-i-s') . '.png';
 
         return response()->streamDownload(
             function () use ($qrCodeImage) {
@@ -331,7 +638,9 @@ class Generator extends Component
 
     public function render()
     {
-        return view('livewire.qr-code.generator')
-            ->layout('layouts.app');
+        return view('livewire.qr-code.generator', [
+            'types' => $this->contentTypes(),
+            'presets' => $this->colorPresets(),
+        ])->layout('layouts.app');
     }
 }
