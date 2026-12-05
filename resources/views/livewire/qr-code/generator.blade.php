@@ -320,7 +320,7 @@
                                 Artboard &middot; {{ $types[$generatedType]['label'] ?? 'QR' }}
                             </span>
                             <span :class="canvasBg === 'light' ? 'text-slate-500' : 'text-slate-500'">
-                                {{ $size }} &times; {{ $size }} px
+                                {{ $bgMode === 'canvas' ? "{$canvasWidth} × {$canvasHeight}" : "{$size} × {$size}" }} px
                             </span>
                         </div>
 

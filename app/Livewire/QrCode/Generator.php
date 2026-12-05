@@ -85,7 +85,13 @@ class Generator extends Component
     public string $frameColor = '#0F172A';
     public string $frameTextColor = '#FFFFFF';
 
-    // Background Image Overlay Options
+    // Background Canvas & Image Overlay Options
+    public string $bgMode = 'none'; // none | canvas | image
+    public int $canvasWidth = 1080;
+    public int $canvasHeight = 1080;
+    public string $canvasFillType = 'gradient'; // solid | gradient
+    public string $canvasColor1 = '#0F172A';
+    public string $canvasColor2 = '#312E81';
     public $bgImageFile = null;
     public int $bgQrScale = 45;
     public string $bgQrPosition = 'center';
@@ -224,6 +230,25 @@ class Generator extends Component
         ];
     }
 
+    protected function canvasPresets(): array
+    {
+        return [
+            ['name' => 'Square Post', 'w' => 1080, 'h' => 1080],
+            ['name' => 'Story / Reel', 'w' => 1080, 'h' => 1920],
+            ['name' => 'Business Card', 'w' => 1050, 'h' => 600],
+            ['name' => 'A4 Poster', 'w' => 1240, 'h' => 1754],
+            ['name' => 'Banner 16:9', 'w' => 1600, 'h' => 900],
+        ];
+    }
+
+    public function applyCanvasPreset(int $w, int $h): void
+    {
+        $this->bgMode = 'canvas';
+        $this->canvasWidth = $w;
+        $this->canvasHeight = $h;
+        $this->refreshPreviewIfGenerated();
+    }
+
     public function applyColorPreset(string $fg, string $bg = '#FFFFFF'): void
     {
         $this->foregroundColor = $fg;
@@ -241,6 +266,9 @@ class Generator extends Component
     public function removeBgImage(): void
     {
         $this->bgImageFile = null;
+        if ($this->bgMode === 'image') {
+            $this->bgMode = 'none';
+        }
         $this->resetValidation('bgImageFile');
         $this->refreshPreviewIfGenerated();
     }
@@ -261,6 +289,12 @@ class Generator extends Component
         $this->frameText = 'SCAN ME';
         $this->frameColor = '#0F172A';
         $this->frameTextColor = '#FFFFFF';
+        $this->bgMode = 'none';
+        $this->canvasWidth = 1080;
+        $this->canvasHeight = 1080;
+        $this->canvasFillType = 'gradient';
+        $this->canvasColor1 = '#0F172A';
+        $this->canvasColor2 = '#312E81';
         $this->bgImageFile = null;
         $this->bgQrScale = 45;
         $this->bgQrPosition = 'center';
@@ -297,6 +331,12 @@ class Generator extends Component
             'frameText',
             'frameColor',
             'frameTextColor',
+            'bgMode',
+            'canvasWidth',
+            'canvasHeight',
+            'canvasFillType',
+            'canvasColor1',
+            'canvasColor2',
             'bgImageFile',
             'bgQrScale',
             'bgQrPosition',
@@ -326,6 +366,11 @@ class Generator extends Component
             $this->validateOnly('bgImageFile', [
                 'bgImageFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
             ]);
+            if ($this->bgMode === 'canvas') {
+                $this->canvasFillType = 'image';
+            } else {
+                $this->bgMode = 'image';
+            }
         }
 
         if (in_array($property, $designProps, true)) {
@@ -386,6 +431,10 @@ class Generator extends Component
             'cornerDotStyle' => ['in:square,rounded,dot,diamond'],
             'frameStyle' => ['in:' . implode(',', array_keys($this->frameStyles()))],
             'frameText' => ['nullable', 'string', 'max:30'],
+            'bgMode' => ['in:none,canvas,image'],
+            'canvasWidth' => ['integer', 'min:300', 'max:2500'],
+            'canvasHeight' => ['integer', 'min:300', 'max:2500'],
+            'canvasFillType' => ['in:solid,gradient,image'],
             'bgImageFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
             'bgQrScale' => ['integer', 'min:15', 'max:95'],
             'qrOpacity' => ['integer', 'min:20', 'max:100'],
@@ -507,7 +556,8 @@ class Generator extends Component
             || $this->useCustomCornerColors
             || $this->qrOpacity < 100
             || $this->frameStyle !== 'none'
-            || $bgImageRealPath !== null;
+            || $this->bgMode === 'canvas'
+            || ($this->bgMode === 'image' && $bgImageRealPath !== null);
 
         if ($useCustomStyle && $format !== 'eps') {
             $logoRealPath = null;
@@ -545,8 +595,14 @@ class Generator extends Component
                 'frameText' => trim($this->frameText),
                 'frameColor' => $this->hexToColor($this->frameColor, 0),
                 'frameTextColor' => $this->hexToColor($this->frameTextColor, 0),
+                'bgMode' => $this->bgMode,
+                'canvasWidth' => $this->canvasWidth,
+                'canvasHeight' => $this->canvasHeight,
+                'canvasFillType' => $this->canvasFillType,
+                'canvasColor1' => $this->hexToColor($this->canvasColor1, 0),
+                'canvasColor2' => $this->hexToColor($this->canvasColor2, 0),
                 'bgImagePath' => $bgImageRealPath,
-                'bgMaxDimension' => $asDataUri ? 900 : max(1200, $renderSize),
+                'bgMaxDimension' => $asDataUri ? 900 : max(1200, $renderSize, $this->canvasWidth, $this->canvasHeight),
                 'bgQrScale' => $this->bgQrScale,
                 'bgQrPosition' => $this->bgQrPosition,
                 'bgQrCardBackdrop' => $this->bgQrCardBackdrop,
@@ -992,7 +1048,10 @@ class Generator extends Component
             'label' => $this->labelText = '',
             'logo' => $this->removeLogo(),
             'frame' => $this->frameStyle = 'none',
-            'bgimage' => $this->removeBgImage(),
+            'bgimage' => (function () {
+                $this->bgMode = 'none';
+                $this->removeBgImage();
+            })(),
             default => null,
         };
 
@@ -1009,7 +1068,7 @@ class Generator extends Component
             'frames' => ['label' => 'Frames', 'title' => 'Predefined Frames (15)', 'icon' => 'M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm4 3h10v4H7v-4z'],
             'logo' => ['label' => 'Logo', 'title' => 'Center Brand Logo', 'icon' => 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z'],
             'label' => ['label' => 'Label', 'title' => 'Bottom Label Text', 'icon' => 'M7 7h.01M7 3h5a1.99 1.99 0 011.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A2 2 0 013 8V5a2 2 0 012-2z'],
-            'bgimage' => ['label' => 'BG Image', 'title' => 'Background Image Overlay', 'icon' => 'M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm0 9l4-4 4 4 3-3 5 5'],
+            'bgimage' => ['label' => 'Canvas', 'title' => 'Background Canvas & Image', 'icon' => 'M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm0 9l4-4 4 4 3-3 5 5'],
             'output' => ['label' => 'Quality', 'title' => 'Size & Export Quality', 'icon' => 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4'],
         ];
     }
@@ -1024,7 +1083,7 @@ class Generator extends Component
             'frames' => $this->frameStyle !== 'none',
             'logo' => $this->logoFile !== null,
             'label' => trim($this->labelText) !== '',
-            'bgimage' => $this->bgImageFile !== null,
+            'bgimage' => $this->bgMode !== 'none',
             'output' => $this->size !== 1000 || $this->errorCorrection !== 'high' || $this->margin !== 20 || $this->roundBlockSizeMode !== 'margin',
         ];
     }
@@ -1070,12 +1129,14 @@ class Generator extends Component
             [
                 'id' => 'bgimage',
                 'name' => 'Background',
-                'detail' => $this->bgImageFile
-                    ? $this->bgImageFile->getClientOriginalName()
-                    : ($this->transparentBackground ? 'Transparent (Alpha)' : strtoupper($this->backgroundColor)),
-                'active' => $this->bgImageFile !== null || $this->transparentBackground || $this->backgroundColor !== '#FFFFFF',
-                'tool' => $this->bgImageFile ? 'bgimage' : 'colors',
-                'clearable' => $this->bgImageFile !== null,
+                'detail' => match ($this->bgMode) {
+                    'canvas' => "Canvas · {$this->canvasWidth}×{$this->canvasHeight}" . ($this->canvasFillType === 'image' && $this->bgImageFile ? ' · Image' : ''),
+                    'image' => $this->bgImageFile ? $this->bgImageFile->getClientOriginalName() : 'Image',
+                    default => $this->transparentBackground ? 'Transparent (Alpha)' : strtoupper($this->backgroundColor),
+                },
+                'active' => $this->bgMode !== 'none' || $this->transparentBackground || $this->backgroundColor !== '#FFFFFF',
+                'tool' => $this->bgMode !== 'none' ? 'bgimage' : 'colors',
+                'clearable' => $this->bgMode !== 'none',
             ],
         ];
     }
@@ -1224,6 +1285,7 @@ class Generator extends Component
             'cornerDotStyles' => $this->cornerDotStyles(),
             'frameStyles' => $this->frameStyles(),
             'bgPositions' => $this->bgPositions(),
+            'canvasPresets' => $this->canvasPresets(),
         ])->layout('layouts.studio');
     }
 }
