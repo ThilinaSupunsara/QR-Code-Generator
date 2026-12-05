@@ -21,9 +21,14 @@
             this.activeTool = tool;
             this.leftOpen = true;
         },
-        zoomIn() { this.zoom = Math.min(150, this.zoom + 10); },
-        zoomOut() { this.zoom = Math.max(50, this.zoom - 10); },
+        zoomIn() { this.zoom = Math.min(400, this.zoom + 25); },
+        zoomOut() { this.zoom = Math.max(25, this.zoom - 25); },
         zoomReset() { this.zoom = 100; },
+        onCanvasWheel(e) {
+            if (!e.ctrlKey) return;
+            e.preventDefault();
+            this.zoom = Math.min(400, Math.max(25, this.zoom + (e.deltaY < 0 ? 15 : -15)));
+        },
         notify(message) {
             this.toast = message;
             clearTimeout(this.toastTimer);
@@ -303,7 +308,7 @@
             <div wire:loading class="absolute inset-x-0 top-0 z-20 h-0.5 animate-pulse bg-gradient-to-r from-indigo-500 via-sky-400 to-indigo-500"></div>
 
             {{-- Artboard Viewport --}}
-            <div class="ps-scroll flex flex-1 items-center justify-center overflow-auto p-6 sm:p-10">
+            <div @wheel="onCanvasWheel($event)" class="ps-scroll flex flex-1 items-center justify-center overflow-auto p-6 sm:p-10">
                 @if ($qrDataUri)
                     <div
                         class="flex flex-col items-center transition-transform duration-150 ease-out origin-center"
@@ -378,6 +383,10 @@
                     <span>EC: <strong class="text-slate-300 uppercase">{{ $errorCorrection }}</strong></span>
                     <span>Margin: <strong class="text-slate-300">{{ $margin }}px</strong></span>
                     <span class="hidden sm:inline">Pattern: <strong class="text-slate-300 capitalize">{{ $patternStyle }}</strong></span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="h-1.5 w-1.5 rounded-full {{ $scannability['tone'] === 'emerald' ? 'bg-emerald-400' : ($scannability['tone'] === 'amber' ? 'bg-amber-400' : 'bg-rose-400') }}"></span>
+                        <span>Scan: <strong class="{{ $scannability['tone'] === 'emerald' ? 'text-emerald-300' : ($scannability['tone'] === 'amber' ? 'text-amber-300' : 'text-rose-300') }}">{{ $scannability['level'] }} ({{ $scannability['score'] }}%)</strong></span>
+                    </span>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="h-1.5 w-1.5 rounded-full {{ $qrDataUri ? 'bg-emerald-400' : 'bg-slate-600' }}"></span>
@@ -401,6 +410,40 @@
                 <button type="button" @click="rightOpen = false" class="rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white" title="Close Layers">
                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
+            </div>
+
+            {{-- Scannability Meter & One-Click Test Scan --}}
+            <div class="shrink-0 border-b border-white/10 bg-[#15161d] p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Scannability</span>
+                    <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide {{ $scannability['tone'] === 'emerald' ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30' : ($scannability['tone'] === 'amber' ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30' : 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30') }}">
+                        {{ $scannability['level'] }} &middot; {{ $scannability['score'] }}%
+                    </span>
+                </div>
+
+                {{-- Score Progress Bar --}}
+                <div class="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                        class="h-full rounded-full transition-all duration-300 {{ $scannability['tone'] === 'emerald' ? 'bg-emerald-400' : ($scannability['tone'] === 'amber' ? 'bg-amber-400' : 'bg-rose-500') }}"
+                        style="width: {{ $scannability['score'] }}%"
+                    ></div>
+                </div>
+
+                <div class="flex items-center justify-between text-[10px] text-slate-500">
+                    <span>Contrast: <strong class="text-slate-300">{{ $scannability['contrast'] }}:1</strong></span>
+                    <span>EC: <strong class="text-slate-300 uppercase">{{ $errorCorrection }}</strong></span>
+                </div>
+
+                @if (! empty($scannability['tips']))
+                    <ul class="space-y-1 pt-0.5">
+                        @foreach ($scannability['tips'] as $tip)
+                            <li class="flex items-start gap-1.5 text-[10.5px] leading-snug text-amber-300/90">
+                                <span class="mt-0.5 shrink-0">&bull;</span>
+                                <span>{{ $tip }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
             </div>
 
             {{-- Layers Stack --}}

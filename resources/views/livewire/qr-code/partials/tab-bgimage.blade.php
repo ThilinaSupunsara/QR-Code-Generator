@@ -31,9 +31,14 @@
             <div>
                 <div class="mb-1.5 flex items-center justify-between">
                     <label for="bg-qr-scale" class="ps-label !mb-0">QR Size on Image</label>
-                    <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-300">{{ $bgQrScale }}%</span>
+                    <span class="rounded px-1.5 py-0.5 font-mono text-[11px] font-bold {{ $bgQrScale > 75 || $bgQrScale < 25 ? 'bg-amber-500/20 text-amber-300' : 'bg-indigo-500/20 text-indigo-300' }}">{{ $bgQrScale }}%</span>
                 </div>
-                <input id="bg-qr-scale" type="range" min="20" max="85" wire:model.live="bgQrScale" class="ps-range" />
+                <input id="bg-qr-scale" type="range" min="15" max="95" wire:model.live="bgQrScale" class="ps-range" />
+                <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+                    <span>15%</span>
+                    <span class="font-medium text-emerald-400/90">Recommended: 35&ndash;65%</span>
+                    <span>95%</span>
+                </div>
             </div>
 
             <div>

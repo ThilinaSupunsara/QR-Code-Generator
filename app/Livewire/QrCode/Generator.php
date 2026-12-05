@@ -70,6 +70,7 @@ class Generator extends Component
     public string $foregroundColor = '#0F172A';
     public string $backgroundColor = '#FFFFFF';
     public bool $transparentBackground = false;
+    public int $qrOpacity = 100;
 
     public string $patternStyle = 'square';
     public string $cornerSquareStyle = 'square';
@@ -249,6 +250,7 @@ class Generator extends Component
         $this->foregroundColor = '#0F172A';
         $this->backgroundColor = '#FFFFFF';
         $this->transparentBackground = false;
+        $this->qrOpacity = 100;
         $this->patternStyle = 'square';
         $this->cornerSquareStyle = 'square';
         $this->cornerDotStyle = 'square';
@@ -284,6 +286,7 @@ class Generator extends Component
             'foregroundColor',
             'backgroundColor',
             'transparentBackground',
+            'qrOpacity',
             'patternStyle',
             'cornerSquareStyle',
             'cornerDotStyle',
@@ -384,15 +387,16 @@ class Generator extends Component
             'frameStyle' => ['in:' . implode(',', array_keys($this->frameStyles()))],
             'frameText' => ['nullable', 'string', 'max:30'],
             'bgImageFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
-            'bgQrScale' => ['integer', 'min:20', 'max:85'],
+            'bgQrScale' => ['integer', 'min:15', 'max:95'],
+            'qrOpacity' => ['integer', 'min:20', 'max:100'],
             'bgQrPosition' => ['in:center,top-left,top-right,bottom-left,bottom-center,bottom-right'],
             'logoFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
-            'logoSizePercent' => ['integer', 'min:15', 'max:35'],
+            'logoSizePercent' => ['integer', 'min:10', 'max:50'],
             'labelText' => ['nullable', 'string', 'max:60'],
-            'labelFontSize' => ['integer', 'min:12', 'max:40'],
+            'labelFontSize' => ['integer', 'min:10', 'max:48'],
             'labelAlignment' => ['in:left,center,right'],
             'size' => ['integer', 'in:300,600,1000,1500,2000'],
-            'margin' => ['integer', 'min:0', 'max:60'],
+            'margin' => ['integer', 'min:0', 'max:80'],
             'errorCorrection' => ['in:low,medium,quartile,high'],
             'roundBlockSizeMode' => ['in:margin,enlarge,shrink,none'],
         ];
@@ -469,8 +473,11 @@ class Generator extends Component
         $scale = $renderSize / 600;
         $scaledMargin = (int) round($this->margin * $scale);
 
-        $fgColor = $this->hexToColor($this->foregroundColor, 0);
         $useTransparent = $this->transparentBackground && ! in_array($format, ['eps', 'pdf'], true);
+        $fgAlpha = (! in_array($format, ['eps', 'pdf'], true) && $this->qrOpacity < 100)
+            ? (int) round((100 - max(20, min(100, $this->qrOpacity))) * 1.27)
+            : 0;
+        $fgColor = $this->hexToColor($this->foregroundColor, $fgAlpha);
         $bgColor = $useTransparent
             ? new Color(255, 255, 255, 127)
             : $this->hexToColor($this->backgroundColor, 0);
@@ -498,6 +505,7 @@ class Generator extends Component
             || $this->cornerSquareStyle !== 'square'
             || $this->cornerDotStyle !== 'square'
             || $this->useCustomCornerColors
+            || $this->qrOpacity < 100
             || $this->frameStyle !== 'none'
             || $bgImageRealPath !== null;
 
@@ -521,10 +529,10 @@ class Generator extends Component
                 'bgColor' => $bgColor,
                 'transparentBg' => $useTransparent,
                 'cornerSquareColor' => $this->useCustomCornerColors
-                    ? $this->hexToColor($this->cornerSquareColor, 0)
+                    ? $this->hexToColor($this->cornerSquareColor, $fgAlpha)
                     : $fgColor,
                 'cornerDotColor' => $this->useCustomCornerColors
-                    ? $this->hexToColor($this->cornerDotColor, 0)
+                    ? $this->hexToColor($this->cornerDotColor, $fgAlpha)
                     : $fgColor,
                 'logoPath' => $logoRealPath,
                 'logoSizePercent' => $this->logoSizePercent,
@@ -1010,7 +1018,7 @@ class Generator extends Component
     {
         return [
             'content' => $this->generatedPayload !== null,
-            'colors' => $this->foregroundColor !== '#0F172A' || $this->backgroundColor !== '#FFFFFF' || $this->transparentBackground,
+            'colors' => $this->foregroundColor !== '#0F172A' || $this->backgroundColor !== '#FFFFFF' || $this->transparentBackground || $this->qrOpacity < 100,
             'pattern' => $this->patternStyle !== 'square',
             'corners' => $this->cornerSquareStyle !== 'square' || $this->cornerDotStyle !== 'square' || $this->useCustomCornerColors,
             'frames' => $this->frameStyle !== 'none',
@@ -1072,12 +1080,142 @@ class Generator extends Component
         ];
     }
 
+    /**
+     * Calculate a real-time QR scannability score (Easy / Medium / Hard) using local math.
+     */
+    protected function scannabilityReport(): array
+    {
+        $score = 100;
+        $tips = [];
+
+        // 1. Color contrast ratio (WCAG relative luminance)
+        $fg = $this->hexToColor($this->foregroundColor, 0);
+        $bg = $this->transparentBackground
+            ? new Color(255, 255, 255, 0)
+            : $this->hexToColor($this->backgroundColor, 0);
+
+        $fgLum = $this->relativeLuminance($fg);
+        $bgLum = $this->relativeLuminance($bg);
+        $lighter = max($fgLum, $bgLum);
+        $darker = min($fgLum, $bgLum);
+        $contrast = round(($lighter + 0.05) / ($darker + 0.05), 1);
+
+        if ($contrast < 2.5) {
+            $score -= 50;
+            $tips[] = "Very low contrast ({$contrast}:1) — use a much darker QR color.";
+        } elseif ($contrast < 4.5) {
+            $score -= 28;
+            $tips[] = "Low contrast ({$contrast}:1) — aim for 7:1+ for fast scanning.";
+        } elseif ($contrast < 7.0) {
+            $score -= 10;
+            $tips[] = "Moderate contrast ({$contrast}:1) — darker foreground scans faster.";
+        }
+
+        if (! $this->transparentBackground && $fgLum > $bgLum + 0.05) {
+            $score -= 18;
+            $tips[] = 'Inverted colors (light QR on dark background) can fail on older scanners.';
+        }
+
+        // 2. Logo size vs Error Correction
+        if ($this->logoFile !== null) {
+            if ($this->errorCorrection === 'low') {
+                $score -= 40;
+                $tips[] = 'Logo requires High error correction (currently Low).';
+            } elseif ($this->errorCorrection === 'medium') {
+                $score -= 22;
+                $tips[] = 'Switch Error Correction to High for reliable logo scanning.';
+            } elseif ($this->errorCorrection === 'quartile') {
+                $score -= 8;
+            }
+
+            if ($this->logoSizePercent > 40) {
+                $score -= 32;
+                $tips[] = "Logo ({$this->logoSizePercent}%) is very large — recommended max is 35%.";
+            } elseif ($this->logoSizePercent > 35) {
+                $score -= 16;
+                $tips[] = "Logo ({$this->logoSizePercent}%) is above recommended 35% — test scan carefully.";
+            }
+        }
+
+        // 3. Payload density
+        $payloadLen = strlen($this->generatedPayload ?? '');
+        if ($payloadLen > 300) {
+            $score -= 18;
+            $tips[] = 'Very dense content — print larger so tiny modules stay sharp.';
+        } elseif ($payloadLen > 160) {
+            $score -= 8;
+            $tips[] = 'Dense content — avoid tiny print sizes.';
+        }
+
+        // 4. Quiet zone margin
+        if ($this->margin < 6) {
+            $score -= 22;
+            $tips[] = "Margin ({$this->margin}px) is too tight — recommended 16px–30px.";
+        } elseif ($this->margin < 12) {
+            $score -= 8;
+            $tips[] = "Small margin ({$this->margin}px) — 16px+ helps cameras lock on faster.";
+        }
+
+        // 5. Pattern complexity
+        if (in_array($this->patternStyle, ['dots', 'diamond'], true)) {
+            $score -= 6;
+        }
+
+        // 6. Background image without white card
+        if ($this->bgImageFile !== null && ! $this->bgQrCardBackdrop && $this->frameStyle === 'none') {
+            $score -= 25;
+            $tips[] = 'Enable "Rounded white card behind QR" over busy background images.';
+        }
+
+        // 7. QR Opacity
+        if ($this->qrOpacity < 55) {
+            $score -= 35;
+            $tips[] = "QR Opacity ({$this->qrOpacity}%) is very low — recommended 85–100%.";
+        } elseif ($this->qrOpacity < 80) {
+            $score -= 15;
+            $tips[] = "Semi-transparent QR ({$this->qrOpacity}%) — test scan with a phone.";
+        }
+
+        $score = max(0, min(100, $score));
+
+        if ($score >= 80) {
+            $level = 'Easy';
+            $tone = 'emerald';
+        } elseif ($score >= 55) {
+            $level = 'Medium';
+            $tone = 'amber';
+        } else {
+            $level = 'Hard';
+            $tone = 'rose';
+        }
+
+        return [
+            'score' => $score,
+            'level' => $level,
+            'tone' => $tone,
+            'contrast' => $contrast,
+            'tips' => array_slice($tips, 0, 3),
+        ];
+    }
+
+    protected function relativeLuminance(Color $c): float
+    {
+        $channels = [$c->getRed() / 255, $c->getGreen() / 255, $c->getBlue() / 255];
+        $linear = array_map(
+            fn (float $v) => $v <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4,
+            $channels
+        );
+
+        return (0.2126 * $linear[0]) + (0.7152 * $linear[1]) + (0.0722 * $linear[2]);
+    }
+
     public function render()
     {
         return view('livewire.qr-code.generator', [
             'studioTools' => $this->studioTools(),
             'tabBadges' => $this->tabBadges(),
             'studioLayers' => $this->studioLayers(),
+            'scannability' => $this->scannabilityReport(),
             'types' => $this->contentTypes(),
             'presets' => $this->colorPresets(),
             'exportFormats' => $this->exportFormats(),

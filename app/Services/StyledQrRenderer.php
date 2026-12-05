@@ -85,13 +85,13 @@ class StyledQrRenderer
         imagealphablending($img, true);
 
         $fg = $options['fgColor'];
-        $fgAlloc = imagecolorallocatealpha($img, $fg->getRed(), $fg->getGreen(), $fg->getBlue(), 0);
+        $fgAlloc = imagecolorallocatealpha($img, $fg->getRed(), $fg->getGreen(), $fg->getBlue(), $fg->getAlpha());
 
         $csColor = $options['cornerSquareColor'];
-        $csAlloc = imagecolorallocatealpha($img, $csColor->getRed(), $csColor->getGreen(), $csColor->getBlue(), 0);
+        $csAlloc = imagecolorallocatealpha($img, $csColor->getRed(), $csColor->getGreen(), $csColor->getBlue(), $csColor->getAlpha());
 
         $cdColor = $options['cornerDotColor'];
-        $cdAlloc = imagecolorallocatealpha($img, $cdColor->getRed(), $cdColor->getGreen(), $cdColor->getBlue(), 0);
+        $cdAlloc = imagecolorallocatealpha($img, $cdColor->getRed(), $cdColor->getGreen(), $cdColor->getBlue(), $cdColor->getAlpha());
 
         $patternStyle = $options['patternStyle'] ?? 'square';
         $cornerSquareStyle = $options['cornerSquareStyle'] ?? 'square';
@@ -743,7 +743,7 @@ class StyledQrRenderer
         $qrW = imagesx($qrImg);
         $qrH = imagesy($qrImg);
 
-        $scalePercent = max(20, min(85, (int) ($options['bgQrScale'] ?? 45)));
+        $scalePercent = max(15, min(95, (int) ($options['bgQrScale'] ?? 45)));
         $shorterSide = min($bgW, $bgH);
         $drawW = (int) round($shorterSide * ($scalePercent / 100));
         $drawH = (int) round($drawW * ($qrH / max(1, $qrW)));
@@ -1082,7 +1082,8 @@ class StyledQrRenderer
             $innerSvg[] = sprintf('<rect x="0" y="0" width="%d" height="%d" fill="%s"/>', $qrW, $qrH, $bgHex);
         }
 
-        $innerSvg[] = sprintf('<g fill="%s">', $fgHex);
+        $fgOpacity = round($options['fgColor']->getOpacity(), 2);
+        $innerSvg[] = sprintf('<g fill="%s" fill-opacity="%.2f">', $fgHex, $fgOpacity);
         for ($row = 0; $row < $count; $row++) {
             for ($col = 0; $col < $count; $col++) {
                 if ($this->isFinderCell($row, $col, $count)) {
@@ -1098,12 +1099,14 @@ class StyledQrRenderer
         }
         $innerSvg[] = '</g>';
 
+        $innerSvg[] = sprintf('<g opacity="%.2f">', $fgOpacity);
         foreach ($this->finderOrigins($count) as [$fRow, $fCol]) {
             $fx = $marginLeft + ($fCol * $bs);
             $fy = $marginLeft + ($fRow * $bs);
             $innerSvg[] = $this->svgCornerSquare($fx, $fy, $bs, $cornerSquareStyle, $csHex);
             $innerSvg[] = $this->svgCornerDot($fx + 2 * $bs, $fy + 2 * $bs, $bs * 3, $cornerDotStyle, $cdHex);
         }
+        $innerSvg[] = '</g>';
 
         $logoPath = $options['logoPath'] ?? null;
         if ($logoPath && is_file($logoPath)) {
@@ -1194,7 +1197,7 @@ class StyledQrRenderer
                 $mime = $info['mime'] ?? 'image/png';
                 $b64 = base64_encode((string) file_get_contents($bgImagePath));
 
-                $scalePercent = max(20, min(85, (int) ($options['bgQrScale'] ?? 45)));
+                $scalePercent = max(15, min(95, (int) ($options['bgQrScale'] ?? 45)));
                 $shorter = min($bgW, $bgH);
                 $drawW = $shorter * ($scalePercent / 100);
                 $drawH = $drawW * ($finalH / max(1, $finalW));

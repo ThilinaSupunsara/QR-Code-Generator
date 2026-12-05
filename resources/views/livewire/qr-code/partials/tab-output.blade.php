@@ -23,9 +23,14 @@
     <div>
         <div class="mb-1.5 flex items-center justify-between">
             <label for="qr-margin" class="ps-label !mb-0">Quiet Zone Margin</label>
-            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-300">{{ $margin }}px</span>
+            <span class="rounded px-1.5 py-0.5 font-mono text-[11px] font-bold {{ $margin < 10 ? 'bg-amber-500/20 text-amber-300' : 'bg-indigo-500/20 text-indigo-300' }}">{{ $margin }}px</span>
         </div>
-        <input id="qr-margin" type="range" min="0" max="60" step="2" wire:model.live="margin" class="ps-range" />
+        <input id="qr-margin" type="range" min="0" max="80" step="2" wire:model.live="margin" class="ps-range" />
+        <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+            <span>0px</span>
+            <span class="font-medium text-emerald-400/90">Recommended: 16&ndash;30px</span>
+            <span>80px</span>
+        </div>
     </div>
 
     <div>

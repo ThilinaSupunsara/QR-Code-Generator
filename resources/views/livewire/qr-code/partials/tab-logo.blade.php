@@ -29,10 +29,19 @@
     <div>
         <div class="mb-1.5 flex items-center justify-between">
             <label for="logo-size" class="ps-label !mb-0">Logo Scale</label>
-            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-300">{{ $logoSizePercent }}%</span>
+            <span class="rounded px-1.5 py-0.5 font-mono text-[11px] font-bold {{ $logoSizePercent > 35 ? 'bg-amber-500/20 text-amber-300' : 'bg-indigo-500/20 text-indigo-300' }}">{{ $logoSizePercent }}%</span>
         </div>
-        <input id="logo-size" type="range" min="15" max="35" wire:model.live="logoSizePercent" class="ps-range" />
-        <p class="ps-hint">Keep 20&ndash;28% for fast phone scanning.</p>
+        <input id="logo-size" type="range" min="10" max="50" wire:model.live="logoSizePercent" class="ps-range" />
+        <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+            <span>10%</span>
+            <span class="font-medium text-emerald-400/90">Recommended: 20&ndash;30% (Max safe: 35%)</span>
+            <span>50%</span>
+        </div>
+        @if ($logoSizePercent > 35)
+            <p class="mt-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-300">
+                Above 35%: works best for wide logos. Test scan with a phone camera before printing.
+            </p>
+        @endif
     </div>
 
     <label class="flex cursor-pointer select-none items-center gap-2.5 rounded-xl border border-white/10 bg-[#13141a] px-3 py-2.5">

@@ -9,7 +9,12 @@
             <label for="label-size" class="ps-label !mb-0">Font Size</label>
             <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-300">{{ $labelFontSize }}px</span>
         </div>
-        <input id="label-size" type="range" min="12" max="36" wire:model.live="labelFontSize" class="ps-range" />
+        <input id="label-size" type="range" min="10" max="48" wire:model.live="labelFontSize" class="ps-range" />
+        <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+            <span>10px</span>
+            <span class="font-medium text-emerald-400/90">Recommended: 16&ndash;26px</span>
+            <span>48px</span>
+        </div>
     </div>
 
     <div>
