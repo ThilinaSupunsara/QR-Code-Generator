@@ -448,6 +448,7 @@ class Generator extends Component
         $this->generatedType = $this->type;
 
         $this->qrDataUri = $this->renderQrOutput($payload, 600, true);
+        $this->dispatch('qr-generated', message: 'QR Code rendered on canvas');
     }
 
     protected function refreshPreviewIfGenerated(): void
@@ -970,9 +971,113 @@ class Generator extends Component
         $this->resetValidation();
     }
 
+    public function loadSample(): void
+    {
+        $this->type = 'url';
+        $this->url = config('app.url', 'https://example.com');
+        $this->generate();
+    }
+
+    public function clearLayer(string $layer): void
+    {
+        match ($layer) {
+            'label' => $this->labelText = '',
+            'logo' => $this->removeLogo(),
+            'frame' => $this->frameStyle = 'none',
+            'bgimage' => $this->removeBgImage(),
+            default => null,
+        };
+
+        $this->refreshPreviewIfGenerated();
+    }
+
+    protected function studioTools(): array
+    {
+        return [
+            'content' => ['label' => 'Content', 'title' => 'QR Content & Type', 'icon' => 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1'],
+            'colors' => ['label' => 'Colors', 'title' => 'Colors & Presets', 'icon' => 'M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01'],
+            'pattern' => ['label' => 'Pattern', 'title' => 'Data Dots Pattern', 'icon' => 'M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z'],
+            'corners' => ['label' => 'Corners', 'title' => 'Finder Eye Corners', 'icon' => 'M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2'],
+            'frames' => ['label' => 'Frames', 'title' => 'Predefined Frames (15)', 'icon' => 'M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm4 3h10v4H7v-4z'],
+            'logo' => ['label' => 'Logo', 'title' => 'Center Brand Logo', 'icon' => 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z'],
+            'label' => ['label' => 'Label', 'title' => 'Bottom Label Text', 'icon' => 'M7 7h.01M7 3h5a1.99 1.99 0 011.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A2 2 0 013 8V5a2 2 0 012-2z'],
+            'bgimage' => ['label' => 'BG Image', 'title' => 'Background Image Overlay', 'icon' => 'M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm0 9l4-4 4 4 3-3 5 5'],
+            'output' => ['label' => 'Quality', 'title' => 'Size & Export Quality', 'icon' => 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4'],
+        ];
+    }
+
+    protected function tabBadges(): array
+    {
+        return [
+            'content' => $this->generatedPayload !== null,
+            'colors' => $this->foregroundColor !== '#0F172A' || $this->backgroundColor !== '#FFFFFF' || $this->transparentBackground,
+            'pattern' => $this->patternStyle !== 'square',
+            'corners' => $this->cornerSquareStyle !== 'square' || $this->cornerDotStyle !== 'square' || $this->useCustomCornerColors,
+            'frames' => $this->frameStyle !== 'none',
+            'logo' => $this->logoFile !== null,
+            'label' => trim($this->labelText) !== '',
+            'bgimage' => $this->bgImageFile !== null,
+            'output' => $this->size !== 1000 || $this->errorCorrection !== 'high' || $this->margin !== 20 || $this->roundBlockSizeMode !== 'margin',
+        ];
+    }
+
+    protected function studioLayers(): array
+    {
+        $frames = $this->frameStyles();
+        $patterns = $this->patternStyles();
+
+        return [
+            [
+                'id' => 'label',
+                'name' => 'Bottom Label',
+                'detail' => trim($this->labelText) !== '' ? '"' . trim($this->labelText) . '"' : 'None',
+                'active' => trim($this->labelText) !== '',
+                'tool' => 'label',
+                'clearable' => trim($this->labelText) !== '',
+            ],
+            [
+                'id' => 'logo',
+                'name' => 'Center Logo',
+                'detail' => $this->logoFile ? $this->logoFile->getClientOriginalName() : 'None',
+                'active' => $this->logoFile !== null,
+                'tool' => 'logo',
+                'clearable' => $this->logoFile !== null,
+            ],
+            [
+                'id' => 'frame',
+                'name' => 'Frame Template',
+                'detail' => $frames[$this->frameStyle] ?? 'No Frame',
+                'active' => $this->frameStyle !== 'none',
+                'tool' => 'frames',
+                'clearable' => $this->frameStyle !== 'none',
+            ],
+            [
+                'id' => 'qr',
+                'name' => 'QR Matrix',
+                'detail' => ($patterns[$this->patternStyle] ?? 'Square') . ' · ' . strtoupper($this->foregroundColor),
+                'active' => $this->generatedPayload !== null,
+                'tool' => 'pattern',
+                'clearable' => false,
+            ],
+            [
+                'id' => 'bgimage',
+                'name' => 'Background',
+                'detail' => $this->bgImageFile
+                    ? $this->bgImageFile->getClientOriginalName()
+                    : ($this->transparentBackground ? 'Transparent (Alpha)' : strtoupper($this->backgroundColor)),
+                'active' => $this->bgImageFile !== null || $this->transparentBackground || $this->backgroundColor !== '#FFFFFF',
+                'tool' => $this->bgImageFile ? 'bgimage' : 'colors',
+                'clearable' => $this->bgImageFile !== null,
+            ],
+        ];
+    }
+
     public function render()
     {
         return view('livewire.qr-code.generator', [
+            'studioTools' => $this->studioTools(),
+            'tabBadges' => $this->tabBadges(),
+            'studioLayers' => $this->studioLayers(),
             'types' => $this->contentTypes(),
             'presets' => $this->colorPresets(),
             'exportFormats' => $this->exportFormats(),
@@ -981,6 +1086,6 @@ class Generator extends Component
             'cornerDotStyles' => $this->cornerDotStyles(),
             'frameStyles' => $this->frameStyles(),
             'bgPositions' => $this->bgPositions(),
-        ])->layout('layouts.app');
+        ])->layout('layouts.studio');
     }
 }
