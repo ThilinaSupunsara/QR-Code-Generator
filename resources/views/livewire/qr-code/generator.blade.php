@@ -324,17 +324,21 @@
                             </span>
                         </div>
 
-                        {{-- Rendered QR Canvas --}}
-                        <div
-                            class="relative rounded-2xl p-4 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.65)] ring-1 {{ $transparentBackground ? 'ps-checker-light ring-white/20' : 'bg-white ring-black/10' }}"
-                        >
-                            <img
-                                src="{{ $qrDataUri }}"
-                                alt="QR Code Artboard"
-                                wire:loading.class="opacity-55 scale-[0.99]"
-                                class="max-h-[60vh] w-auto max-w-[380px] sm:max-w-[440px] object-contain transition-all duration-150"
-                            />
-                        </div>
+                        {{-- Rendered QR Canvas (Interactive Free-Transform when Canvas or BG Image active) --}}
+                        @if ($bgMode === 'canvas' || ($bgMode === 'image' && $bgImageFile))
+                            @include('livewire.qr-code.partials.interactive-stage')
+                        @else
+                            <div
+                                class="relative rounded-2xl p-4 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.65)] ring-1 {{ $transparentBackground ? 'ps-checker-light ring-white/20' : 'bg-white ring-black/10' }}"
+                            >
+                                <img
+                                    src="{{ $qrDataUri }}"
+                                    alt="QR Code Artboard"
+                                    wire:loading.class="opacity-55 scale-[0.99]"
+                                    class="max-h-[60vh] w-auto max-w-[380px] sm:max-w-[440px] object-contain transition-all duration-150"
+                                />
+                            </div>
+                        @endif
 
                         {{-- Encoded Data Pill Below Artboard --}}
                         <div class="mt-4 max-w-md rounded-full border border-white/10 bg-[#181920]/90 px-4 py-1.5 text-center backdrop-blur">

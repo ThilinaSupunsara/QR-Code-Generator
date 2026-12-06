@@ -722,76 +722,24 @@ class StyledQrRenderer
             return null;
         }
 
-        $bgSrc = match ($info[2]) {
-            IMAGETYPE_PNG => @imagecreatefrompng($bgImagePath),
-            IMAGETYPE_JPEG => @imagecreatefromjpeg($bgImagePath),
-            IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($bgImagePath) : null,
-            default => null,
-        };
+        $srcW = $info[0];
+        $srcH = $info[1];
 
-        if (! $bgSrc) {
-            return null;
-        }
-
-        $srcW = imagesx($bgSrc);
-        $srcH = imagesy($bgSrc);
-
-        // Scale background to a clean output size proportional to QR render size (max 2000px)
         $targetMax = max(800, min(2000, (int) ($options['bgMaxDimension'] ?? 1200)));
         $scaleRatio = min(1.0, $targetMax / max($srcW, $srcH));
         $bgW = max(1, (int) round($srcW * $scaleRatio));
         $bgH = max(1, (int) round($srcH * $scaleRatio));
 
-        $canvas = imagecreatetruecolor($bgW, $bgH);
-        imagealphablending($canvas, true);
-        imagesavealpha($canvas, true);
-        imagecopyresampled($canvas, $bgSrc, 0, 0, 0, 0, $bgW, $bgH, $srcW, $srcH);
-        imagedestroy($bgSrc);
-
-        $qrW = imagesx($qrImg);
-        $qrH = imagesy($qrImg);
-
-        $scalePercent = max(15, min(95, (int) ($options['bgQrScale'] ?? 45)));
-        $shorterSide = min($bgW, $bgH);
-        $drawW = (int) round($shorterSide * ($scalePercent / 100));
-        $drawH = (int) round($drawW * ($qrH / max(1, $qrW)));
-
-        if ($drawH > $bgH * 0.9) {
-            $drawH = (int) round($bgH * 0.9);
-            $drawW = (int) round($drawH * ($qrW / max(1, $qrH)));
+        $canvas = $this->newTransparentCanvas($bgW, $bgH);
+        $baseTransparent = (bool) ($options['bgImgTransparentBase'] ?? false);
+        if (! $baseTransparent) {
+            $baseCol = $options['bgImgBaseColor'] ?? new Color(255, 255, 255);
+            $fill = imagecolorallocatealpha($canvas, $baseCol->getRed(), $baseCol->getGreen(), $baseCol->getBlue(), 0);
+            imagefilledrectangle($canvas, 0, 0, $bgW - 1, $bgH - 1, $fill);
         }
 
-        $edgePad = (int) round($shorterSide * 0.05);
-        $position = $options['bgQrPosition'] ?? 'center';
-
-        [$posX, $posY] = match ($position) {
-            'top-left' => [$edgePad, $edgePad],
-            'top-right' => [$bgW - $drawW - $edgePad, $edgePad],
-            'bottom-left' => [$edgePad, $bgH - $drawH - $edgePad],
-            'bottom-right' => [$bgW - $drawW - $edgePad, $bgH - $drawH - $edgePad],
-            'bottom-center' => [(int) round(($bgW - $drawW) / 2), $bgH - $drawH - $edgePad],
-            default => [(int) round(($bgW - $drawW) / 2), (int) round(($bgH - $drawH) / 2)],
-        };
-
-        $cardBackdrop = (bool) ($options['bgQrCardBackdrop'] ?? true);
-        $hasFrame = ($options['frameStyle'] ?? 'none') !== 'none';
-
-        if ($cardBackdrop && ! $hasFrame) {
-            $cardPad = max(10, (int) round($drawW * 0.055));
-            $cardR = max(12, (int) round($drawW * 0.06));
-            $whiteCard = imagecolorallocatealpha($canvas, 255, 255, 255, 8);
-            $this->drawRoundedRect(
-                $canvas,
-                max(0, $posX - $cardPad),
-                max(0, $posY - $cardPad),
-                min($bgW, $drawW + $cardPad * 2),
-                min($bgH, $drawH + $cardPad * 2),
-                $cardR,
-                $whiteCard
-            );
-        }
-
-        imagecopyresampled($canvas, $qrImg, $posX, $posY, 0, 0, $drawW, $drawH, $qrW, $qrH);
+        $this->drawTransformedBgImage($canvas, $bgImagePath, $bgW, $bgH, $options);
+        $this->placeTransformedQrOnCanvas($canvas, $qrImg, $bgW, $bgH, $options);
 
         return $canvas;
     }
@@ -815,32 +763,16 @@ class StyledQrRenderer
         $fillType = $options['canvasFillType'] ?? 'solid';
 
         if ($fillType === 'image' && ! empty($options['bgImagePath']) && is_file($options['bgImagePath'])) {
-            $solid = imagecolorallocate($canvas, $c1->getRed(), $c1->getGreen(), $c1->getBlue());
-            imagefilledrectangle($canvas, 0, 0, $bgW - 1, $bgH - 1, $solid);
-
-            $info = @getimagesize($options['bgImagePath']);
-            if ($info) {
-                $bgSrc = match ($info[2]) {
-                    IMAGETYPE_PNG => @imagecreatefrompng($options['bgImagePath']),
-                    IMAGETYPE_JPEG => @imagecreatefromjpeg($options['bgImagePath']),
-                    IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($options['bgImagePath']) : null,
-                    default => null,
-                };
-
-                if ($bgSrc) {
-                    $srcW = imagesx($bgSrc);
-                    $srcH = imagesy($bgSrc);
-                    // Cover (center-crop) so the image fills the exact canvas dimensions without distortion
-                    $scale = max($bgW / max(1, $srcW), $bgH / max(1, $srcH));
-                    $cropW = (int) round($bgW / $scale);
-                    $cropH = (int) round($bgH / $scale);
-                    $srcX = (int) round(($srcW - $cropW) / 2);
-                    $srcY = (int) round(($srcH - $cropH) / 2);
-
-                    imagecopyresampled($canvas, $bgSrc, 0, 0, $srcX, $srcY, $bgW, $bgH, $cropW, $cropH);
-                    imagedestroy($bgSrc);
-                }
+            $baseTransparent = (bool) ($options['bgImgTransparentBase'] ?? false);
+            if ($baseTransparent) {
+                imagedestroy($canvas);
+                $canvas = $this->newTransparentCanvas($bgW, $bgH);
+            } else {
+                $baseCol = $options['bgImgBaseColor'] ?? new Color(255, 255, 255);
+                $solid = imagecolorallocatealpha($canvas, $baseCol->getRed(), $baseCol->getGreen(), $baseCol->getBlue(), 0);
+                imagefilledrectangle($canvas, 0, 0, $bgW - 1, $bgH - 1, $solid);
             }
+            $this->drawTransformedBgImage($canvas, $options['bgImagePath'], $bgW, $bgH, $options);
         } elseif ($fillType === 'gradient') {
             $r1 = $c1->getRed();
             $g1 = $c1->getGreen();
@@ -862,6 +794,98 @@ class StyledQrRenderer
             imagefilledrectangle($canvas, 0, 0, $bgW - 1, $bgH - 1, $solid);
         }
 
+        $this->placeTransformedQrOnCanvas($canvas, $qrImg, $bgW, $bgH, $options);
+
+        return $canvas;
+    }
+
+    protected function drawTransformedBgImage($canvas, string $bgImagePath, int $bgW, int $bgH, array $options): void
+    {
+        $info = @getimagesize($bgImagePath);
+        if (! $info) {
+            return;
+        }
+
+        $bgSrc = match ($info[2]) {
+            IMAGETYPE_PNG => @imagecreatefrompng($bgImagePath),
+            IMAGETYPE_JPEG => @imagecreatefromjpeg($bgImagePath),
+            IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($bgImagePath) : null,
+            default => null,
+        };
+
+        if (! $bgSrc) {
+            return;
+        }
+
+        $srcW = imagesx($bgSrc);
+        $srcH = imagesy($bgSrc);
+
+        $bgScale = max(50.0, min(300.0, (float) ($options['bgImgScale'] ?? 100.0))) / 100.0;
+        $offsetX = (float) ($options['bgImgOffsetX'] ?? 0.0);
+        $offsetY = (float) ($options['bgImgOffsetY'] ?? 0.0);
+
+        // Base cover scale fills the canvas; multiplied by user's interactive bgImgScale
+        $coverScale = max($bgW / max(1, $srcW), $bgH / max(1, $srcH)) * $bgScale;
+        $dstW = (int) round($srcW * $coverScale);
+        $dstH = (int) round($srcH * $coverScale);
+
+        $dstX = (int) round(($bgW - $dstW) / 2 + ($bgW * ($offsetX / 100.0)));
+        $dstY = (int) round(($bgH - $dstH) / 2 + ($bgH * ($offsetY / 100.0)));
+
+        $opacity = max(10, min(100, (int) ($options['bgImgOpacity'] ?? 100)));
+        $blur = max(0, min(12, (int) ($options['bgImgBlur'] ?? 0)));
+        $overlay = max(0, min(80, (int) ($options['bgImgOverlay'] ?? 0)));
+        $baseTransparent = (bool) ($options['bgImgTransparentBase'] ?? false);
+
+        // Render transformed background into a temp buffer so we can blur & opacity-blend cleanly
+        $layer = $this->newTransparentCanvas($bgW, $bgH);
+        if (! $baseTransparent) {
+            $baseCol = $options['bgImgBaseColor'] ?? new Color(255, 255, 255);
+            $baseFill = imagecolorallocatealpha($layer, $baseCol->getRed(), $baseCol->getGreen(), $baseCol->getBlue(), 0);
+            imagefilledrectangle($layer, 0, 0, $bgW - 1, $bgH - 1, $baseFill);
+        }
+        imagecopyresampled($layer, $bgSrc, $dstX, $dstY, 0, 0, $dstW, $dstH, $srcW, $srcH);
+        imagedestroy($bgSrc);
+
+        if ($blur > 0) {
+            $smallW = max(60, (int) round($bgW / 3));
+            $smallH = max(60, (int) round($bgH / 3));
+            $tmpBlur = imagecreatetruecolor($smallW, $smallH);
+            imagecopyresampled($tmpBlur, $layer, 0, 0, 0, 0, $smallW, $smallH, $bgW, $bgH);
+            $passes = min(15, $blur * 2);
+            for ($i = 0; $i < $passes; $i++) {
+                imagefilter($tmpBlur, IMG_FILTER_GAUSSIAN_BLUR);
+            }
+            imagecopyresampled($layer, $tmpBlur, 0, 0, 0, 0, $bgW, $bgH, $smallW, $smallH);
+            imagedestroy($tmpBlur);
+        }
+
+        if ($opacity < 100) {
+            if ($baseTransparent) {
+                // Apply true alpha transparency to each pixel so PNG exports cleanly with alpha!
+                $alphaAdd = (int) round((1 - ($opacity / 100)) * 127);
+                imagealphablending($layer, false);
+                imagesavealpha($layer, true);
+                imagefilter($layer, IMG_FILTER_COLORIZE, 0, 0, 0, $alphaAdd);
+                imagealphablending($canvas, true);
+                imagecopy($canvas, $layer, 0, 0, 0, 0, $bgW, $bgH);
+            } else {
+                imagecopymerge($canvas, $layer, 0, 0, 0, 0, $bgW, $bgH, $opacity);
+            }
+        } else {
+            imagecopy($canvas, $layer, 0, 0, 0, 0, $bgW, $bgH);
+        }
+        imagedestroy($layer);
+
+        if ($overlay > 0) {
+            $overlayAlpha = (int) round((1 - ($overlay / 100)) * 127);
+            $tint = imagecolorallocatealpha($canvas, 0, 0, 0, max(0, min(127, $overlayAlpha)));
+            imagefilledrectangle($canvas, 0, 0, $bgW - 1, $bgH - 1, $tint);
+        }
+    }
+
+    protected function placeTransformedQrOnCanvas($canvas, $qrImg, int $bgW, int $bgH, array $options): void
+    {
         $qrW = imagesx($qrImg);
         $qrH = imagesy($qrImg);
 
@@ -870,44 +894,53 @@ class StyledQrRenderer
         $drawW = (int) round($shorterSide * ($scalePercent / 100));
         $drawH = (int) round($drawW * ($qrH / max(1, $qrW)));
 
-        if ($drawH > $bgH * 0.9) {
-            $drawH = (int) round($bgH * 0.9);
+        if ($drawH > $bgH * 0.95) {
+            $drawH = (int) round($bgH * 0.95);
             $drawW = (int) round($drawH * ($qrW / max(1, $qrH)));
         }
-
-        $edgePad = (int) round($shorterSide * 0.05);
-        $position = $options['bgQrPosition'] ?? 'center';
-
-        [$posX, $posY] = match ($position) {
-            'top-left' => [$edgePad, $edgePad],
-            'top-right' => [$bgW - $drawW - $edgePad, $edgePad],
-            'bottom-left' => [$edgePad, $bgH - $drawH - $edgePad],
-            'bottom-right' => [$bgW - $drawW - $edgePad, $bgH - $drawH - $edgePad],
-            'bottom-center' => [(int) round(($bgW - $drawW) / 2), $bgH - $drawH - $edgePad],
-            default => [(int) round(($bgW - $drawW) / 2), (int) round(($bgH - $drawH) / 2)],
-        };
 
         $cardBackdrop = (bool) ($options['bgQrCardBackdrop'] ?? true);
         $hasFrame = ($options['frameStyle'] ?? 'none') !== 'none';
 
+        // Build QR sprite (optionally with rounded white card) so rotation rotates both cleanly
         if ($cardBackdrop && ! $hasFrame) {
             $cardPad = max(10, (int) round($drawW * 0.055));
             $cardR = max(12, (int) round($drawW * 0.06));
-            $whiteCard = imagecolorallocatealpha($canvas, 255, 255, 255, 4);
-            $this->drawRoundedRect(
-                $canvas,
-                max(0, $posX - $cardPad),
-                max(0, $posY - $cardPad),
-                min($bgW, $drawW + $cardPad * 2),
-                min($bgH, $drawH + $cardPad * 2),
-                $cardR,
-                $whiteCard
-            );
+            $spriteW = $drawW + $cardPad * 2;
+            $spriteH = $drawH + $cardPad * 2;
+            $sprite = $this->newTransparentCanvas($spriteW, $spriteH);
+            $whiteCard = imagecolorallocatealpha($sprite, 255, 255, 255, 4);
+            $this->drawRoundedRect($sprite, 0, 0, $spriteW, $spriteH, $cardR, $whiteCard);
+            imagecopyresampled($sprite, $qrImg, $cardPad, $cardPad, 0, 0, $drawW, $drawH, $qrW, $qrH);
+        } else {
+            $spriteW = $drawW;
+            $spriteH = $drawH;
+            $sprite = $this->newTransparentCanvas($spriteW, $spriteH);
+            imagecopyresampled($sprite, $qrImg, 0, 0, 0, 0, $drawW, $drawH, $qrW, $qrH);
         }
 
-        imagecopyresampled($canvas, $qrImg, $posX, $posY, 0, 0, $drawW, $drawH, $qrW, $qrH);
+        $rotation = (float) ($options['qrRotation'] ?? 0.0);
+        if (abs($rotation) >= 0.5) {
+            $clear = imagecolorallocatealpha($sprite, 255, 255, 255, 127);
+            $rotated = imagerotate($sprite, -$rotation, $clear);
+            if ($rotated) {
+                imagealphablending($rotated, true);
+                imagesavealpha($rotated, true);
+                imagedestroy($sprite);
+                $sprite = $rotated;
+                $spriteW = imagesx($sprite);
+                $spriteH = imagesy($sprite);
+            }
+        }
 
-        return $canvas;
+        $centerX = $bgW * (max(0.0, min(100.0, (float) ($options['qrPosX'] ?? 50.0))) / 100.0);
+        $centerY = $bgH * (max(0.0, min(100.0, (float) ($options['qrPosY'] ?? 50.0))) / 100.0);
+
+        $dstX = (int) round($centerX - ($spriteW / 2));
+        $dstY = (int) round($centerY - ($spriteH / 2));
+
+        imagecopy($canvas, $sprite, $dstX, $dstY, 0, 0, $spriteW, $spriteH);
+        imagedestroy($sprite);
     }
 
     protected function newTransparentCanvas(int $w, int $h)
@@ -1309,42 +1342,50 @@ class StyledQrRenderer
             [$contentSvg, $finalW, $finalH] = $this->wrapSvgInFrame($contentSvg, $qrW, $qrH, $frameStyle, $options);
         }
 
-        // Composite onto Custom Canvas (SVG)
+        // Composite onto Custom Canvas OR Background Image (SVG) with exact free-transform
         $bgMode = $options['bgMode'] ?? 'none';
-        if ($bgMode === 'canvas') {
+        $bgImagePath = $options['bgImagePath'] ?? null;
+
+        if ($bgMode === 'canvas' || ($bgMode === 'image' && $bgImagePath && is_file($bgImagePath))) {
             $bgW = max(300, min(2500, (int) ($options['canvasWidth'] ?? 1080)));
             $bgH = max(300, min(2500, (int) ($options['canvasHeight'] ?? 1080)));
             $c1Hex = ($options['canvasColor1'] ?? new Color(15, 23, 42))->getHex();
             $c2Hex = ($options['canvasColor2'] ?? new Color(49, 46, 129))->getHex();
-            $fillType = $options['canvasFillType'] ?? 'solid';
+            $fillType = $bgMode === 'image' ? 'image' : ($options['canvasFillType'] ?? 'solid');
 
-            $scalePercent = max(15, min(95, (int) ($options['bgQrScale'] ?? 45)));
-            $shorter = min($bgW, $bgH);
-            $drawW = $shorter * ($scalePercent / 100);
-            $drawH = $drawW * ($finalH / max(1, $finalW));
-            if ($drawH > $bgH * 0.9) {
-                $drawH = $bgH * 0.9;
-                $drawW = $drawH * ($finalW / max(1, $finalH));
+            if ($bgMode === 'image' && $bgImagePath && is_file($bgImagePath)) {
+                $info = @getimagesize($bgImagePath);
+                if ($info) {
+                    $bgW = $info[0];
+                    $bgH = $info[1];
+                }
             }
 
-            $edgePad = $shorter * 0.05;
-            $position = $options['bgQrPosition'] ?? 'center';
-            [$posX, $posY] = match ($position) {
-                'top-left' => [$edgePad, $edgePad],
-                'top-right' => [$bgW - $drawW - $edgePad, $edgePad],
-                'bottom-left' => [$edgePad, $bgH - $drawH - $edgePad],
-                'bottom-right' => [$bgW - $drawW - $edgePad, $bgH - $drawH - $edgePad],
-                'bottom-center' => [($bgW - $drawW) / 2, $bgH - $drawH - $edgePad],
-                default => [($bgW - $drawW) / 2, ($bgH - $drawH) / 2],
-            };
+            $bgScale = max(50.0, min(300.0, (float) ($options['bgImgScale'] ?? 100.0))) / 100.0;
+            $bgOx = $bgW * ((float) ($options['bgImgOffsetX'] ?? 0.0) / 100.0);
+            $bgOy = $bgH * ((float) ($options['bgImgOffsetY'] ?? 0.0) / 100.0);
 
-            if ($fillType === 'image' && ! empty($options['bgImagePath']) && is_file($options['bgImagePath'])) {
-                $imgInfo = @getimagesize($options['bgImagePath']);
+            if ($fillType === 'image' && $bgImagePath && is_file($bgImagePath)) {
+                $imgInfo = @getimagesize($bgImagePath);
                 $imgMime = $imgInfo['mime'] ?? 'image/png';
-                $imgB64 = base64_encode((string) file_get_contents($options['bgImagePath']));
+                $imgB64 = base64_encode((string) file_get_contents($bgImagePath));
+                $bgOpacity = round(max(10, min(100, (int) ($options['bgImgOpacity'] ?? 100))) / 100, 2);
+                $bgBlur = max(0, min(12, (int) ($options['bgImgBlur'] ?? 0)));
+                $bgOverlay = round(max(0, min(80, (int) ($options['bgImgOverlay'] ?? 0))) / 100, 2);
+                $blurDef = $bgBlur > 0 ? sprintf('<defs><filter id="bgImgBlur"><feGaussianBlur stdDeviation="%d"/></filter></defs>', $bgBlur) : '';
+                $blurAttr = $bgBlur > 0 ? ' filter="url(#bgImgBlur)"' : '';
+                $overlayRect = $bgOverlay > 0 ? sprintf('<rect x="0" y="0" width="%d" height="%d" fill="#000000" fill-opacity="%.2f"/>', $bgW, $bgH, $bgOverlay) : '';
+                $baseTransparent = (bool) ($options['bgImgTransparentBase'] ?? false);
+                $baseHex = ($options['bgImgBaseColor'] ?? new Color(255, 255, 255))->getHex();
+                $baseRectSvg = $baseTransparent ? '' : sprintf('<rect x="0" y="0" width="%d" height="%d" fill="%s"/>', $bgW, $bgH, $baseHex);
                 $bgRect = sprintf(
-                    '<rect x="0" y="0" width="%d" height="%d" fill="%s"/><image x="0" y="0" width="%d" height="%d" href="data:%s;base64,%s" preserveAspectRatio="xMidYMid slice"/>',
-                    $bgW, $bgH, $c1Hex, $bgW, $bgH, $imgMime, $imgB64
+                    '%s%s<g opacity="%.2f"%s transform="translate(%.2f, %.2f) translate(%.2f, %.2f) scale(%.4f) translate(%.2f, %.2f)"><image x="0" y="0" width="%d" height="%d" href="data:%s;base64,%s" preserveAspectRatio="xMidYMid slice"/></g>%s',
+                    $blurDef,
+                    $baseRectSvg,
+                    $bgOpacity, $blurAttr,
+                    $bgOx, $bgOy, $bgW / 2, $bgH / 2, $bgScale, -($bgW / 2), -($bgH / 2),
+                    $bgW, $bgH, $imgMime, $imgB64,
+                    $overlayRect
                 );
             } elseif ($fillType === 'gradient') {
                 $bgRect = sprintf('<defs><linearGradient id="canvasBgGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%%" stop-color="%s"/><stop offset="100%%" stop-color="%s"/></linearGradient></defs><rect x="0" y="0" width="%d" height="%d" fill="url(#canvasBgGrad)"/>', $c1Hex, $c2Hex, $bgW, $bgH);
@@ -1352,14 +1393,27 @@ class StyledQrRenderer
                 $bgRect = sprintf('<rect x="0" y="0" width="%d" height="%d" fill="%s"/>', $bgW, $bgH, $c1Hex);
             }
 
+            $scalePercent = max(15, min(95, (int) ($options['bgQrScale'] ?? 45)));
+            $shorter = min($bgW, $bgH);
+            $drawW = $shorter * ($scalePercent / 100);
+            $drawH = $drawW * ($finalH / max(1, $finalW));
+            if ($drawH > $bgH * 0.95) {
+                $drawH = $bgH * 0.95;
+                $drawW = $drawH * ($finalW / max(1, $finalH));
+            }
+
+            $cx = $bgW * (max(0.0, min(100.0, (float) ($options['qrPosX'] ?? 50.0))) / 100.0);
+            $cy = $bgH * (max(0.0, min(100.0, (float) ($options['qrPosY'] ?? 50.0))) / 100.0);
+            $rot = (float) ($options['qrRotation'] ?? 0.0);
+
             $backdropRect = '';
             if (! empty($options['bgQrCardBackdrop']) && $frameStyle === 'none') {
                 $cp = max(10, $drawW * 0.055);
                 $cr = max(12, $drawW * 0.06);
                 $backdropRect = sprintf(
                     '<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" fill="#ffffff" fill-opacity="0.97"/>',
-                    $posX - $cp,
-                    $posY - $cp,
+                    -$drawW / 2 - $cp,
+                    -$drawH / 2 - $cp,
                     $drawW + $cp * 2,
                     $drawH + $cp * 2,
                     $cr
@@ -1370,86 +1424,22 @@ class StyledQrRenderer
             $scaleY = $drawH / max(1, $finalH);
 
             return sprintf(
-                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" viewBox=\"0 0 %d %d\">\n%s\n%s\n<g transform=\"translate(%.2f, %.2f) scale(%.5f, %.5f)\">\n%s\n</g>\n</svg>",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" viewBox=\"0 0 %d %d\">\n%s\n<g transform=\"translate(%.2f, %.2f) rotate(%.2f)\">\n%s\n<g transform=\"translate(%.2f, %.2f) scale(%.5f, %.5f)\">\n%s\n</g>\n</g>\n</svg>",
                 $bgW,
                 $bgH,
                 $bgW,
                 $bgH,
                 $bgRect,
+                $cx,
+                $cy,
+                $rot,
                 $backdropRect,
-                $posX,
-                $posY,
+                -$drawW / 2,
+                -$drawH / 2,
                 $scaleX,
                 $scaleY,
                 $contentSvg
             );
-        }
-
-        // Composite onto Background Image (SVG)
-        $bgImagePath = $options['bgImagePath'] ?? null;
-        if ($bgMode === 'image' && $bgImagePath && is_file($bgImagePath)) {
-            $info = @getimagesize($bgImagePath);
-            if ($info) {
-                $bgW = $info[0];
-                $bgH = $info[1];
-                $mime = $info['mime'] ?? 'image/png';
-                $b64 = base64_encode((string) file_get_contents($bgImagePath));
-
-                $scalePercent = max(15, min(95, (int) ($options['bgQrScale'] ?? 45)));
-                $shorter = min($bgW, $bgH);
-                $drawW = $shorter * ($scalePercent / 100);
-                $drawH = $drawW * ($finalH / max(1, $finalW));
-                if ($drawH > $bgH * 0.9) {
-                    $drawH = $bgH * 0.9;
-                    $drawW = $drawH * ($finalW / max(1, $finalH));
-                }
-
-                $edgePad = $shorter * 0.05;
-                $position = $options['bgQrPosition'] ?? 'center';
-                [$posX, $posY] = match ($position) {
-                    'top-left' => [$edgePad, $edgePad],
-                    'top-right' => [$bgW - $drawW - $edgePad, $edgePad],
-                    'bottom-left' => [$edgePad, $bgH - $drawH - $edgePad],
-                    'bottom-right' => [$bgW - $drawW - $edgePad, $bgH - $drawH - $edgePad],
-                    'bottom-center' => [($bgW - $drawW) / 2, $bgH - $drawH - $edgePad],
-                    default => [($bgW - $drawW) / 2, ($bgH - $drawH) / 2],
-                };
-
-                $backdropRect = '';
-                if (! empty($options['bgQrCardBackdrop']) && $frameStyle === 'none') {
-                    $cp = max(10, $drawW * 0.055);
-                    $cr = max(12, $drawW * 0.06);
-                    $backdropRect = sprintf(
-                        '<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" fill="#ffffff" fill-opacity="0.94"/>',
-                        $posX - $cp,
-                        $posY - $cp,
-                        $drawW + $cp * 2,
-                        $drawH + $cp * 2,
-                        $cr
-                    );
-                }
-
-                $scaleX = $drawW / max(1, $finalW);
-                $scaleY = $drawH / max(1, $finalH);
-
-                return sprintf(
-                    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" viewBox=\"0 0 %d %d\">\n<image x=\"0\" y=\"0\" width=\"%d\" height=\"%d\" href=\"data:%s;base64,%s\" preserveAspectRatio=\"xMidYMid slice\"/>\n%s\n<g transform=\"translate(%.2f, %.2f) scale(%.5f, %.5f)\">\n%s\n</g>\n</svg>",
-                    $bgW,
-                    $bgH,
-                    $bgW,
-                    $bgH,
-                    $bgW,
-                    $bgH,
-                    $mime,
-                    $b64,
-                    $backdropRect,
-                    $posX,
-                    $posY,
-                    $scaleX,
-                    $scaleY,
-                    $contentSvg
-                );
-            }
         }
 
         return sprintf(

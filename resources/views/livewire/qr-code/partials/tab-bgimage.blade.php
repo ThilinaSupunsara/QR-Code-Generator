@@ -199,6 +199,50 @@
                 <input type="checkbox" wire:model.live="bgQrCardBackdrop" class="ps-check" />
                 <span class="text-xs font-medium text-slate-300">Rounded white card behind QR</span>
             </label>
+
+            {{-- Background Image Adjustments (Opacity, Dark Overlay, Blur) --}}
+            @if ($bgImageFile && ($bgMode === 'image' || ($bgMode === 'canvas' && $canvasFillType === 'image')))
+                <div class="space-y-3.5 border-t border-white/10 pt-4">
+                    <p class="ps-label !mb-0 text-sky-400">Image Adjustments</p>
+
+                    <div>
+                        <div class="mb-1 flex items-center justify-between">
+                            <label for="bg-img-opacity" class="ps-label !mb-0">Image Opacity</label>
+                            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-300">{{ $bgImgOpacity }}%</span>
+                        </div>
+                        <input id="bg-img-opacity" type="range" min="10" max="100" step="5" wire:model.live="bgImgOpacity" class="ps-range" />
+                    </div>
+
+                    <div>
+                        <div class="mb-1 flex items-center justify-between">
+                            <label for="bg-img-overlay" class="ps-label !mb-0">Dark Overlay</label>
+                            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-300">{{ $bgImgOverlay }}%</span>
+                        </div>
+                        <input id="bg-img-overlay" type="range" min="0" max="80" step="5" wire:model.live="bgImgOverlay" class="ps-range" />
+                    </div>
+
+                    <div>
+                        <div class="mb-1 flex items-center justify-between">
+                            <label for="bg-img-blur" class="ps-label !mb-0">Background Blur</label>
+                            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-300">{{ $bgImgBlur }}px</span>
+                        </div>
+                        <input id="bg-img-blur" type="range" min="0" max="12" step="1" wire:model.live="bgImgBlur" class="ps-range" />
+                    </div>
+
+                    <div class="{{ $bgImgTransparentBase ? 'pointer-events-none opacity-40' : '' }} transition">
+                        <label class="ps-label">Base Color Behind Image</label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" wire:model.live="bgImgBaseColor" class="ps-color" />
+                            <input type="text" wire:model.live.debounce.300ms="bgImgBaseColor" class="ps-hex" maxlength="7" />
+                        </div>
+                    </div>
+
+                    <label class="flex cursor-pointer select-none items-center gap-2.5 rounded-xl border border-white/10 bg-[#13141a] px-3 py-2">
+                        <input type="checkbox" wire:model.live="bgImgTransparentBase" class="ps-check" />
+                        <span class="text-xs font-medium text-slate-300">Transparent base (true PNG alpha)</span>
+                    </label>
+                </div>
+            @endif
         </div>
     @endif
 </div>

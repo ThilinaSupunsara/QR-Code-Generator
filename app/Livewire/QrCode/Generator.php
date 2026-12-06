@@ -17,6 +17,7 @@ use Endroid\QrCode\Writer\PngWriter;
 use Endroid\QrCode\Writer\SvgWriter;
 use Endroid\QrCode\Writer\WebPWriter;
 use Illuminate\Support\Facades\File;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -97,6 +98,19 @@ class Generator extends Component
     public string $bgQrPosition = 'center';
     public bool $bgQrCardBackdrop = true;
 
+    // Interactive Free-Transform State (Photoshop/Canva canvas controls)
+    public float $qrPosX = 50.0;        // % of canvas width (0-100)
+    public float $qrPosY = 50.0;        // % of canvas height (0-100)
+    public float $qrRotation = 0.0;     // degrees (-180 to 180)
+    public float $bgImgScale = 100.0;   // % zoom of background image (50-300)
+    public float $bgImgOffsetX = 0.0;   // % pan X (-100 to 100)
+    public float $bgImgOffsetY = 0.0;   // % pan Y (-100 to 100)
+    public int $bgImgOpacity = 100;     // % opacity of background image (10-100)
+    public int $bgImgOverlay = 0;       // % dark overlay tint (0-80)
+    public int $bgImgBlur = 0;          // blur strength (0-12)
+    public string $bgImgBaseColor = '#FFFFFF';
+    public bool $bgImgTransparentBase = false;
+
     public $logoFile = null;
     public int $logoSizePercent = 24;
     public bool $logoWhitePadding = true;
@@ -113,6 +127,9 @@ class Generator extends Component
 
     // Generated state
     public ?string $qrDataUri = null;
+    public ?string $qrLayerDataUri = null;
+    public int $bgImageNaturalW = 1080;
+    public int $bgImageNaturalH = 1080;
     public ?string $generatedPayload = null;
     public ?string $generatedLabel = null;
     public ?string $generatedType = null;
@@ -249,6 +266,45 @@ class Generator extends Component
         $this->refreshPreviewIfGenerated();
     }
 
+    #[Renderless]
+    public function syncTransform(
+        float $qrPosX,
+        float $qrPosY,
+        int $bgQrScale,
+        float $qrRotation,
+        float $bgImgScale,
+        float $bgImgOffsetX,
+        float $bgImgOffsetY
+    ): void {
+        $this->qrPosX = round(max(5, min(95, $qrPosX)), 2);
+        $this->qrPosY = round(max(5, min(95, $qrPosY)), 2);
+        $this->bgQrScale = max(15, min(95, $bgQrScale));
+        $this->qrRotation = round(max(-180, min(180, $qrRotation)), 1);
+        $this->bgImgScale = round(max(50, min(300, $bgImgScale)), 1);
+        $this->bgImgOffsetX = round(max(-100, min(100, $bgImgOffsetX)), 2);
+        $this->bgImgOffsetY = round(max(-100, min(100, $bgImgOffsetY)), 2);
+        $this->bgQrPosition = 'custom';
+    }
+
+    public function resetTransform(): void
+    {
+        $this->qrPosX = 50.0;
+        $this->qrPosY = 50.0;
+        $this->bgQrScale = 45;
+        $this->qrRotation = 0.0;
+        $this->bgImgScale = 100.0;
+        $this->bgImgOffsetX = 0.0;
+        $this->bgImgOffsetY = 0.0;
+        $this->bgImgOpacity = 100;
+        $this->bgImgOverlay = 0;
+        $this->bgImgBlur = 0;
+        $this->bgImgBaseColor = '#FFFFFF';
+        $this->bgImgTransparentBase = false;
+        $this->bgQrPosition = 'center';
+        $this->dispatch('transform-updated', qrPosX: 50.0, qrPosY: 50.0, bgQrScale: 45, qrRotation: 0.0, bgImgScale: 100.0, bgImgOffsetX: 0.0, bgImgOffsetY: 0.0);
+        $this->refreshPreviewIfGenerated();
+    }
+
     public function applyColorPreset(string $fg, string $bg = '#FFFFFF'): void
     {
         $this->foregroundColor = $fg;
@@ -299,6 +355,17 @@ class Generator extends Component
         $this->bgQrScale = 45;
         $this->bgQrPosition = 'center';
         $this->bgQrCardBackdrop = true;
+        $this->qrPosX = 50.0;
+        $this->qrPosY = 50.0;
+        $this->qrRotation = 0.0;
+        $this->bgImgScale = 100.0;
+        $this->bgImgOffsetX = 0.0;
+        $this->bgImgOffsetY = 0.0;
+        $this->bgImgOpacity = 100;
+        $this->bgImgOverlay = 0;
+        $this->bgImgBlur = 0;
+        $this->bgImgBaseColor = '#FFFFFF';
+        $this->bgImgTransparentBase = false;
         $this->logoFile = null;
         $this->logoSizePercent = 24;
         $this->logoWhitePadding = true;
@@ -341,6 +408,11 @@ class Generator extends Component
             'bgQrScale',
             'bgQrPosition',
             'bgQrCardBackdrop',
+            'bgImgOpacity',
+            'bgImgOverlay',
+            'bgImgBlur',
+            'bgImgBaseColor',
+            'bgImgTransparentBase',
             'logoFile',
             'logoSizePercent',
             'logoWhitePadding',
@@ -362,10 +434,36 @@ class Generator extends Component
             $this->errorCorrection = 'high';
         }
 
+        if ($property === 'bgQrPosition') {
+            [$this->qrPosX, $this->qrPosY] = match ($this->bgQrPosition) {
+                'top-left' => [22.0, 22.0],
+                'top-right' => [78.0, 22.0],
+                'bottom-left' => [22.0, 78.0],
+                'bottom-center' => [50.0, 78.0],
+                'bottom-right' => [78.0, 78.0],
+                default => [50.0, 50.0],
+            };
+            $this->dispatch('transform-updated', qrPosX: $this->qrPosX, qrPosY: $this->qrPosY);
+        }
+
+        if ($property === 'bgQrScale') {
+            $this->dispatch('transform-updated', bgQrScale: $this->bgQrScale);
+        }
+
         if ($property === 'bgImageFile' && $this->bgImageFile) {
             $this->validateOnly('bgImageFile', [
                 'bgImageFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
             ]);
+            if (method_exists($this->bgImageFile, 'getRealPath')) {
+                $info = @getimagesize($this->bgImageFile->getRealPath());
+                if ($info && $info[0] > 0 && $info[1] > 0) {
+                    $this->bgImageNaturalW = (int) $info[0];
+                    $this->bgImageNaturalH = (int) $info[1];
+                }
+            }
+            $this->bgImgScale = 100.0;
+            $this->bgImgOffsetX = 0.0;
+            $this->bgImgOffsetY = 0.0;
             if ($this->bgMode === 'canvas') {
                 $this->canvasFillType = 'image';
             } else {
@@ -437,8 +535,11 @@ class Generator extends Component
             'canvasFillType' => ['in:solid,gradient,image'],
             'bgImageFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
             'bgQrScale' => ['integer', 'min:15', 'max:95'],
+            'bgImgOpacity' => ['integer', 'min:10', 'max:100'],
+            'bgImgOverlay' => ['integer', 'min:0', 'max:80'],
+            'bgImgBlur' => ['integer', 'min:0', 'max:12'],
             'qrOpacity' => ['integer', 'min:20', 'max:100'],
-            'bgQrPosition' => ['in:center,top-left,top-right,bottom-left,bottom-center,bottom-right'],
+            'bgQrPosition' => ['in:center,top-left,top-right,bottom-left,bottom-center,bottom-right,custom'],
             'logoFile' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'logoSizePercent' => ['integer', 'min:10', 'max:50'],
             'labelText' => ['nullable', 'string', 'max:60'],
@@ -500,7 +601,7 @@ class Generator extends Component
         $this->generatedLabel = $label;
         $this->generatedType = $this->type;
 
-        $this->qrDataUri = $this->renderQrOutput($payload, 600, true);
+        $this->updatePreviewImages($payload);
         $this->dispatch('qr-generated', message: 'QR Code rendered on canvas');
     }
 
@@ -511,13 +612,27 @@ class Generator extends Component
         }
 
         try {
-            $this->qrDataUri = $this->renderQrOutput($this->generatedPayload, 600, true);
+            $this->updatePreviewImages($this->generatedPayload);
         } catch (\Throwable $e) {
             // Keep existing preview if transient invalid hex while typing
         }
     }
 
-    protected function renderQrOutput(string $payload, int $renderSize, bool $asDataUri = false, string $format = 'png'): string
+    protected function updatePreviewImages(string $payload): void
+    {
+        $isInteractive = $this->bgMode === 'canvas' || ($this->bgMode === 'image' && $this->bgImageFile !== null);
+
+        if ($isInteractive) {
+            // Interactive stage only needs the crisp QR layer — avoids double rendering & cuts payload in half!
+            $this->qrLayerDataUri = $this->renderQrOutput($payload, 520, true, 'png', true);
+            $this->qrDataUri = $this->qrLayerDataUri;
+        } else {
+            $this->qrDataUri = $this->renderQrOutput($payload, 600, true, 'png', false);
+            $this->qrLayerDataUri = $this->qrDataUri;
+        }
+    }
+
+    protected function renderQrOutput(string $payload, int $renderSize, bool $asDataUri = false, string $format = 'png', bool $qrLayerOnly = false): string
     {
         $scale = $renderSize / 600;
         $scaledMargin = (int) round($this->margin * $scale);
@@ -550,14 +665,16 @@ class Generator extends Component
             }
         }
 
+        $effectiveBgMode = $qrLayerOnly ? 'none' : $this->bgMode;
+
         $useCustomStyle = $this->patternStyle !== 'square'
             || $this->cornerSquareStyle !== 'square'
             || $this->cornerDotStyle !== 'square'
             || $this->useCustomCornerColors
             || $this->qrOpacity < 100
             || $this->frameStyle !== 'none'
-            || $this->bgMode === 'canvas'
-            || ($this->bgMode === 'image' && $bgImageRealPath !== null);
+            || $effectiveBgMode === 'canvas'
+            || ($effectiveBgMode === 'image' && $bgImageRealPath !== null);
 
         if ($useCustomStyle && $format !== 'eps') {
             $logoRealPath = null;
@@ -595,7 +712,7 @@ class Generator extends Component
                 'frameText' => trim($this->frameText),
                 'frameColor' => $this->hexToColor($this->frameColor, 0),
                 'frameTextColor' => $this->hexToColor($this->frameTextColor, 0),
-                'bgMode' => $this->bgMode,
+                'bgMode' => $effectiveBgMode,
                 'canvasWidth' => $this->canvasWidth,
                 'canvasHeight' => $this->canvasHeight,
                 'canvasFillType' => $this->canvasFillType,
@@ -606,6 +723,17 @@ class Generator extends Component
                 'bgQrScale' => $this->bgQrScale,
                 'bgQrPosition' => $this->bgQrPosition,
                 'bgQrCardBackdrop' => $this->bgQrCardBackdrop,
+                'qrPosX' => $this->qrPosX,
+                'qrPosY' => $this->qrPosY,
+                'qrRotation' => $this->qrRotation,
+                'bgImgScale' => $this->bgImgScale,
+                'bgImgOffsetX' => $this->bgImgOffsetX,
+                'bgImgOffsetY' => $this->bgImgOffsetY,
+                'bgImgOpacity' => $this->bgImgOpacity,
+                'bgImgOverlay' => $this->bgImgOverlay,
+                'bgImgBlur' => $this->bgImgBlur,
+                'bgImgBaseColor' => $this->hexToColor($this->bgImgBaseColor, 0),
+                'bgImgTransparentBase' => $this->bgImgTransparentBase && ! in_array($format, ['eps', 'pdf'], true),
             ]);
 
             if ($format === 'pdf') {
